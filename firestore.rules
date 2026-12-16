@@ -1,0 +1,246 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL', 'lastBackupLabel', 'tutorialCompleted', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'lastBackupLabel', 'tutorialCompleted', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.lastBackupLabel is string && data.lastBackupLabel.size() <= 80
+        && data.tutorialCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ReviewDocument
+    function isValidReview(data, userId, reviewId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'category', 'platform', 'genre', 'duration',
+          'isCompleted', 'includeSessionsInManual', 'generationMode', 'verdictText',
+          'sessions', 'sections', 'positives', 'negatives', 'score10', 'steamLabel',
+          'posPercent', 'negPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'category', 'platform', 'genre', 'duration',
+          'isCompleted', 'includeSessionsInManual', 'generationMode', 'verdictText',
+          'sessions', 'sections', 'positives', 'negatives', 'score10', 'steamLabel',
+          'posPercent', 'negPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == reviewId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() <= 250
+        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.platform is string && data.platform.size() <= 150
+        && data.genre is string && data.genre.size() <= 150
+        && data.duration is string && data.duration.size() <= 150
+        && data.isCompleted is bool
+        && data.includeSessionsInManual is bool
+        && data.generationMode in ['manual', 'ai', 'hybrid']
+        && data.verdictText is string && data.verdictText.size() <= 50000
+        && data.sessions is list && data.sessions.size() <= 200 && (data.sessions.size() == 0 || data.sessions[0] is map)
+        && data.sections is list && data.sections.size() <= 50 && (data.sections.size() == 0 || data.sections[0] is map)
+        && data.positives is list && data.positives.size() <= 100 && (data.positives.size() == 0 || data.positives[0] is map)
+        && data.negatives is list && data.negatives.size() <= 100 && (data.negatives.size() == 0 || data.negatives[0] is map)
+        && (data.score10 == null || (data.score10 is number && data.score10 >= 0 && data.score10 <= 10))
+        && data.steamLabel is string && data.steamLabel.size() <= 80
+        && data.posPercent is int && data.posPercent >= 0 && data.posPercent <= 100
+        && data.negPercent is int && data.negPercent >= 0 && data.negPercent <= 100
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WorkspaceState
+    function isValidWorkspace(data, userId, workspaceId) {
+      return workspaceId == 'active'
+        && data.keys().hasAll(['ownerId', 'activeTabIndex', 'tabs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeTabIndex', 'tabs', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.activeTabIndex is int && data.activeTabIndex >= 0 && data.activeTabIndex <= 20
+        && data.tabs is list && data.tabs.size() >= 1 && data.tabs.size() <= 20 && data.tabs[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CommunityPost (Zero PII)
+    function isValidCommunityPost(data, postId) {
+      return data.keys().hasAll([
+          'id', 'reviewId', 'authorUid', 'authorName', 'authorPhotoURL', 'workKey',
+          'title', 'category', 'platform', 'genre', 'duration', 'isCompleted',
+          'isPublished', 'verdictText', 'positives', 'negatives', 'score10',
+          'steamLabel', 'posPercent', 'negPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reviewId', 'authorUid', 'authorName', 'authorPhotoURL', 'workKey',
+          'title', 'category', 'platform', 'genre', 'duration', 'isCompleted',
+          'isPublished', 'verdictText', 'positives', 'negatives', 'score10',
+          'steamLabel', 'posPercent', 'negPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == postId && isValidId(data.id)
+        && data.reviewId is string && isValidId(data.reviewId)
+        && data.authorUid is string && data.authorUid == request.auth.uid && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorPhotoURL is string && data.authorPhotoURL.size() <= 500
+        && data.workKey is string && data.workKey.size() >= 1 && data.workKey.size() <= 280
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
+        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.platform is string && data.platform.size() <= 150
+        && data.genre is string && data.genre.size() <= 150
+        && data.duration is string && data.duration.size() <= 150
+        && data.isCompleted is bool
+        && data.isPublished == true
+        && data.verdictText is string && data.verdictText.size() <= 50000
+        && data.positives is list && data.positives.size() <= 100 && (data.positives.size() == 0 || data.positives[0] is map)
+        && data.negatives is list && data.negatives.size() <= 100 && (data.negatives.size() == 0 || data.negatives[0] is map)
+        && (data.score10 == null || (data.score10 is number && data.score10 >= 0 && data.score10 <= 10))
+        && data.steamLabel is string && data.steamLabel.size() <= 80
+        && data.posPercent is int && data.posPercent >= 0 && data.posPercent <= 100
+        && data.negPercent is int && data.negPercent >= 0 && data.negPercent <= 100
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'photoURL', 'lastBackupLabel', 'tutorialCompleted', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(userId) && isValidId(reviewId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(reviewId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidReview(incoming(), userId, reviewId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(reviewId)
+          && isOwner(userId)
+          && isValidReview(incoming(), userId, reviewId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'platform', 'genre', 'duration',
+            'isCompleted', 'includeSessionsInManual', 'generationMode', 'verdictText',
+            'sessions', 'sections', 'positives', 'negatives', 'score10', 'steamLabel',
+            'posPercent', 'negPercent', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(reviewId) && isOwner(userId);
+      }
+
+      match /workspace/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(workspaceId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidWorkspace(incoming(), userId, workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(workspaceId)
+          && isOwner(userId)
+          && isValidWorkspace(incoming(), userId, workspaceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeTabIndex', 'tabs', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+      }
+    }
+
+    // Servidor Comunitario Público (Sin PII, validado por autor)
+    match /communityReviews/{postId} {
+      allow get: if isValidId(postId) && resource.data.isPublished == true;
+      allow list: if resource.data.isPublished == true;
+      allow create: if isValidId(postId)
+        && isVerifiedUser()
+        && isValidCommunityPost(incoming(), postId)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isVerifiedUser()
+        && existing().authorUid == request.auth.uid
+        && isValidCommunityPost(incoming(), postId)
+        && incoming().id == existing().id
+        && incoming().reviewId == existing().reviewId
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'authorName', 'authorPhotoURL', 'workKey', 'title', 'category',
+          'platform', 'genre', 'duration', 'isCompleted', 'isPublished',
+          'verdictText', 'positives', 'negatives', 'score10', 'steamLabel',
+          'posPercent', 'negPercent', 'clientUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(postId)
+        && isVerifiedUser()
+        && existing().authorUid == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,104 @@
+export type MediaCategory = 'Videojuego' | 'Película' | 'Serie';
+export type GenerationMode = 'manual' | 'ai' | 'hybrid';
+
+export interface SessionLog {
+  id: string;
+  number: number;
+  date: string;
+  progress: string;
+  notes: string;
+}
+
+export interface AnalysisSection {
+  id: string;
+  icon: string;
+  title: string;
+  rating: string;
+  content: string;
+}
+
+export interface WeightedPoint {
+  id: string;
+  text: string;
+  weight: number;
+}
+
+export interface ReviewItem {
+  id: string;
+  title: string;
+  category: MediaCategory;
+  platform: string;
+  genre: string;
+  duration: string;
+  isCompleted: boolean;
+  sessions: SessionLog[];
+  includeSessionsInManual: boolean;
+  sections: AnalysisSection[];
+  positives: WeightedPoint[];
+  negatives: WeightedPoint[];
+  generationMode: GenerationMode;
+  verdictText: string;
+  updatedAt: string;
+  score10?: number | null;
+  steamLabel?: string;
+  posPercent?: number;
+  negPercent?: number;
+}
+
+export interface WorkspaceState {
+  tabs: ReviewItem[];
+  activeTabIndex: number;
+}
+
+export interface CalculatedMetrics {
+  posSum: number;
+  negSum: number;
+  totalWeight: number;
+  posPercent: number;
+  negPercent: number;
+  score10: number | null;
+  steamLabel: string;
+  labelColor: string;
+  hasCritical5: boolean;
+  severe4PlusCount: number;
+}
+
+export type AuthChoiceMode = 'pending' | 'guest' | 'google';
+
+export interface CommunityPost {
+  id: string;
+  reviewId: string;
+  authorUid: string;
+  authorName: string;
+  authorPhotoURL: string;
+  workKey: string;
+  title: string;
+  category: MediaCategory;
+  platform: string;
+  genre: string;
+  duration: string;
+  isCompleted: boolean;
+  isPublished: boolean;
+  verdictText: string;
+  positives: WeightedPoint[];
+  negatives: WeightedPoint[];
+  score10: number | null;
+  steamLabel: string;
+  posPercent: number;
+  negPercent: number;
+  clientUpdatedAt: string;
+}
+
+export interface CommunityWorkAggregate {
+  workKey: string;
+  title: string;
+  category: MediaCategory;
+  posts: CommunityPost[];
+  ratedCount: number;
+  sumScores: number;
+  averageScore10: number | null;
+  averagePosPercent: number;
+  steamLabel: string;
+  labelColor: string;
+  latestUpdatedAt: string;
+}

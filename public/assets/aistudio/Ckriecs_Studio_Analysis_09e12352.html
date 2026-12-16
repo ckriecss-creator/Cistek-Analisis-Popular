@@ -1,0 +1,3204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ckriecs Studio Analysis — CK Studio Analysis</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Segoe UI', 'sans-serif'],
+                    },
+                    colors: {
+                        steam: {
+                            topbar: '#171a21',
+                            bg: '#1b2838',
+                            card: '#16202d',
+                            cardLight: '#2a475e',
+                            blue: '#66c0f4',
+                            blueDark: '#1999ff',
+                            text: '#c7d5e0',
+                            muted: '#8f98a0',
+                            pos: '#a4d007',
+                            posBg: '#5c7e10',
+                            neg: '#c94a4a',
+                            negBg: '#8b2626',
+                            warn: '#f0ad4e'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #1b2838;
+            color: #c7d5e0;
+            background-image: radial-gradient(circle at 50% 0%, #2a475e 0%, #1b2838 58%);
+            min-height: 100vh;
+        }
+
+        /* Custom Scrollbar estilo Steam */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #171a21;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2a475e;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #66c0f4;
+        }
+
+        /* Botón clásico verde Steam */
+        .btn-steam-green {
+            background: linear-gradient(to right, #75b022 5%, #588a1b 95%);
+            color: #d2efa9;
+            text-shadow: 1px 1px 0px rgba(0, 0, 0, 0.35);
+            transition: all 0.15s ease;
+        }
+        .btn-steam-green:hover:not(:disabled) {
+            background: linear-gradient(to right, #8ed629 5%, #6aa621 95%);
+            color: #ffffff;
+        }
+        .btn-steam-green:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Botón clásico azul Steam */
+        .btn-steam-blue {
+            background: linear-gradient(to right, #47bfff 5%, #1a44c2 60%);
+            background-position: 25%;
+            background-size: 330% 100%;
+            color: #ffffff;
+            transition: all 0.2s ease;
+        }
+        .btn-steam-blue:hover:not(:disabled) {
+            background-position: 0%;
+        }
+        .btn-steam-blue:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96) translateY(6px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal {
+            animation: fadeInScale 0.22s ease-out forwards;
+        }
+
+        /* Barra horizontal de pestañas sin desbordar */
+        .tabs-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-steam-blue selection:text-steam-topbar">
+
+    <!-- ===================================================================== -->
+    <!-- BARRA SUPERIOR DE NAVEGACIÓN (HEADER)                                 -->
+    <!-- ===================================================================== -->
+    <header class="bg-steam-topbar border-b border-black/60 sticky top-0 z-40 shadow-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <!-- Logo SVG personalizado Ckriecs Studio Analysis -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#2a475e] to-[#101822] border border-steam-blue/40 flex items-center justify-center shadow-md shrink-0">
+                    <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="3" y="5" width="26" height="22" rx="5" stroke="#66c0f4" stroke-width="2.2"/>
+                        <path d="M9 19L13.5 14L17 17.5L23 11" stroke="#a4d007" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="23" cy="11" r="2.2" fill="#a4d007"/>
+                        <circle cx="9" cy="19" r="1.8" fill="#66c0f4"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-black tracking-wide text-white text-sm sm:text-lg uppercase truncate">CKRIECS <span class="text-steam-blue font-semibold">STUDIO ANALYSIS</span></span>
+                        <span class="hidden lg:inline-block text-[10px] font-bold uppercase tracking-widest bg-steam-cardLight text-steam-blue px-2 py-0.5 rounded border border-steam-blue/30">CK Studio</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[11px] text-steam-muted">
+                        <span class="inline-flex items-center gap-1.5 text-steam-pos font-medium" id="autosaveStatusBadge">
+                            <span class="w-2 h-2 rounded-full bg-steam-pos animate-pulse"></span>
+                            <span id="autosaveTimeText">Guardado automático · Listo</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Botones de Acción Rápida -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- + Nueva Reseña (con guardia de guardar/borrar si hay datos) -->
+                <button type="button" onclick="requestNewReview()" title="Iniciar nueva reseña en esta pestaña (solicita guardar o cerrar la actual)"
+                    class="btn-steam-green flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded text-xs font-extrabold uppercase tracking-wider shadow cursor-pointer">
+                    <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+                    <span>+ Nueva Reseña</span>
+                </button>
+
+                <!-- Mis Obras / Historial -->
+                <button type="button" onclick="toggleHistoryDrawer()" title="Ver obras en progreso e historial completado"
+                    class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded bg-steam-cardLight hover:bg-steam-blue hover:text-steam-topbar text-xs font-bold text-white border border-white/10 transition shadow cursor-pointer">
+                    <i data-lucide="library" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Mis Obras / Historial</span>
+                    <span id="historyBadge" class="bg-steam-topbar text-steam-blue px-1.5 py-0.2 rounded-full text-[11px] font-extrabold">0</span>
+                </button>
+
+                <!-- Respaldo Externo -->
+                <button type="button" onclick="openBackupModal()" title="Guardar externamente o restaurar historial en otra PC"
+                    class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded bg-steam-warn/15 hover:bg-steam-warn text-steam-warn hover:text-steam-topbar text-xs font-bold border border-steam-warn/40 transition shadow cursor-pointer">
+                    <i data-lucide="hard-drive-download" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Respaldo Externo</span>
+                </button>
+
+                <!-- App .EXE / Móvil -->
+                <button type="button" onclick="toggleExeModal()" title="Descargar para Escritorio (.EXE / HTML) o Celular"
+                    class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded bg-steam-blue/15 hover:bg-steam-blue text-steam-blue hover:text-steam-topbar text-xs font-bold border border-steam-blue/30 transition cursor-pointer">
+                    <i data-lucide="monitor-smartphone" class="w-4 h-4"></i>
+                    <span class="hidden lg:inline">App .EXE / Móvil</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- BARRA MULTI-PESTAÑAS ACTIVAS (ESTILO STEAM)                       -->
+        <!-- ================================================================= -->
+        <div class="bg-[#101822] border-t border-white/10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1.5 py-1.5 overflow-x-auto tabs-scroll">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-steam-muted mr-1 shrink-0 hidden sm:inline">
+                    Pestañas Activas:
+                </span>
+
+                <div id="multiTabsContainer" class="flex items-center gap-1.5">
+                    <!-- Pestañas renderizadas dinámicamente -->
+                </div>
+
+                <!-- Botón + Nueva Pestaña -->
+                <button type="button" onclick="createNewTab(true)" title="Abrir una nueva pestaña paralela sin cerrar las actuales"
+                    class="flex items-center gap-1 px-2.5 py-1.5 rounded bg-steam-card hover:bg-steam-cardLight text-steam-blue hover:text-white text-xs font-bold border border-steam-blue/30 transition shrink-0 cursor-pointer">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>Nueva Pestaña</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notificaciones Toast -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- CONTENIDO PRINCIPAL DEL ESPACIO DE TRABAJO                            -->
+    <!-- ===================================================================== -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- Banner Contextual de Pestaña Activa -->
+        <div class="bg-steam-card/90 border border-steam-blue/25 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-steam-blue/15 border border-steam-blue/30 flex items-center justify-center shrink-0 text-base" id="bannerCategoryEmoji">
+                    🎮
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs sm:text-sm font-bold text-white truncate" id="bannerWorkStatusTitle">Nuevo Análisis (Pestaña 1)</span>
+                        <span id="bannerSessionCount" class="text-[10px] font-bold px-2 py-0.5 rounded bg-[#101822] text-steam-blue border border-steam-blue/20">0 sesiones</span>
+                        <span id="bannerTabCounter" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-steam-cardLight/60 text-steam-text">1 pestaña abierta</span>
+                    </div>
+                    <p class="text-[11px] text-steam-muted truncate">Puedes mantener abiertas varias pestañas (ej. una serie y un videojuego a la vez). Todo se guarda automáticamente.</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="toggleHistoryDrawer('in_progress')"
+                    class="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-xs font-semibold text-steam-warn border border-steam-warn/30 transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
+                    <span>En Progreso (<span id="inProgressQuickCount">0</span>)</span>
+                </button>
+                <button type="button" onclick="toggleHistoryDrawer('completed')"
+                    class="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-xs font-semibold text-steam-pos border border-steam-pos/30 transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+                    <span>Historial (<span id="completedQuickCount">0</span>)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Grid Principal: 7 Cols Izquierda / 5 Cols Derecha -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- COLUMNA IZQUIERDA (7 cols) -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- 1. Ficha Técnica de la Obra -->
+                <section class="bg-steam-card/90 backdrop-blur border border-white/10 rounded-lg p-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-steam-blue flex items-center gap-2">
+                            <i data-lucide="clapperboard" class="w-4 h-4"></i>
+                            1. Ficha Técnica y Estado de Avance
+                        </h2>
+                        <span id="completionStatusBadge" class="text-xs font-semibold px-2.5 py-1 rounded bg-steam-warn/20 text-steam-warn border border-steam-warn/40 flex items-center gap-1.5">
+                            <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
+                            En Progreso / Sin Terminar
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <!-- Título -->
+                        <div class="md:col-span-7">
+                            <label for="workTitle" class="block text-xs font-medium text-steam-muted mb-1.5">Título de la Obra</label>
+                            <input type="text" id="workTitle" placeholder="Ej. Elden Ring, Severance, Dune: Parte Dos..."
+                                class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2.5 text-sm text-white placeholder-steam-muted/50 focus:outline-none transition">
+                        </div>
+
+                        <!-- Categoría -->
+                        <div class="md:col-span-5">
+                            <label class="block text-xs font-medium text-steam-muted mb-1.5">Tipo de Medio</label>
+                            <div class="grid grid-cols-3 gap-1.5 bg-[#101822] p-1 rounded border border-steam-cardLight">
+                                <button type="button" onclick="setCategory('Videojuego')" data-cat="Videojuego" class="cat-btn active py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition bg-steam-cardLight text-white shadow cursor-pointer">
+                                    <span>🎮</span> Juego
+                                </button>
+                                <button type="button" onclick="setCategory('Película')" data-cat="Película" class="cat-btn py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition text-steam-muted hover:text-white cursor-pointer">
+                                    <span>🎬</span> Cine
+                                </button>
+                                <button type="button" onclick="setCategory('Serie')" data-cat="Serie" class="cat-btn py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition text-steam-muted hover:text-white cursor-pointer">
+                                    <span>📺</span> Serie
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Plataforma / Streaming -->
+                        <div class="md:col-span-6">
+                            <label for="workPlatform" class="block text-xs font-medium text-steam-muted mb-1.5">Plataforma / Streaming</label>
+                            <input type="text" id="workPlatform" placeholder="Ej. PC (Steam), PS5, Netflix, Max, IMAX..."
+                                class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition">
+                        </div>
+
+                        <!-- Género -->
+                        <div class="md:col-span-6">
+                            <label for="workGenre" class="block text-xs font-medium text-steam-muted mb-1.5">Género / Estudio</label>
+                            <input type="text" id="workGenre" placeholder="Ej. RPG Acción, Thriller Sci-Fi, Drama..."
+                                class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition">
+                        </div>
+
+                        <!-- Horas / Progreso -->
+                        <div class="md:col-span-12">
+                            <label id="workDurationLabel" for="workDuration" class="block text-xs font-medium text-steam-muted mb-1.5">Horas Jugadas / Progreso Actual</label>
+                            <input type="text" id="workDuration" placeholder="Ej. 28.5 hrs • Acto II / Misión Principal"
+                                class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition">
+                        </div>
+
+                        <!-- Interruptor En Progreso vs Completado -->
+                        <div class="md:col-span-12 pt-1">
+                            <label class="block text-xs font-medium text-steam-muted mb-1.5">Estado de Visualización o Juego</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <button type="button" id="btnIncomplete" onclick="setCompletion(false)"
+                                    class="flex items-center gap-3 p-3 rounded border border-steam-warn/60 bg-steam-warn/15 text-left transition cursor-pointer shadow">
+                                    <div class="w-8 h-8 rounded-full bg-steam-warn/20 flex items-center justify-center shrink-0">
+                                        <i data-lucide="hourglass" class="w-4 h-4 text-steam-warn"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs font-bold text-white">En Progreso / Sin Terminar</div>
+                                        <div class="text-[11px] text-steam-text/80">Aún lo estás jugando o viendo ("Hasta este momento").</div>
+                                    </div>
+                                </button>
+
+                                <button type="button" id="btnCompleted" onclick="setCompletion(true)"
+                                    class="flex items-center gap-3 p-3 rounded border border-white/10 bg-[#101822]/70 hover:border-steam-pos/40 text-left transition opacity-75 cursor-pointer">
+                                    <div class="w-8 h-8 rounded-full bg-steam-pos/20 flex items-center justify-center shrink-0">
+                                        <i data-lucide="trophy" class="w-4 h-4 text-steam-pos"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs font-bold text-white">Completado / Terminado</div>
+                                        <div class="text-[11px] text-steam-muted">Obra terminada; reseña definitiva lista para historial.</div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Bitácora de Sesiones -->
+                <section class="bg-steam-card/90 backdrop-blur border border-steam-warn/35 rounded-lg p-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-sm font-bold uppercase tracking-wider text-steam-warn flex items-center gap-2">
+                                <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+                                2. Bitácora de Sesiones (Apuntes por Partida / Episodio)
+                            </h2>
+                            <p class="text-[11px] text-steam-muted mt-0.5">Registra avances por sesión y convíertelos en puntos +Positivo o +Negativo con un clic.</p>
+                        </div>
+                        <span id="sessionsBadgeCount" class="text-xs font-bold bg-steam-warn/15 text-steam-warn px-2.5 py-1 rounded border border-steam-warn/30">
+                            0 sesiones
+                        </span>
+                    </div>
+
+                    <form onsubmit="addSessionLog(event)" class="bg-[#101822]/95 border border-white/10 rounded-lg p-3.5 mb-4 space-y-2.5">
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <div class="flex items-center gap-2 sm:w-32 shrink-0 bg-steam-card border border-steam-cardLight rounded px-2.5 py-1.5">
+                                <span class="text-[11px] font-extrabold text-steam-warn uppercase" id="nextSessionNumberLabel">Sesión #1</span>
+                            </div>
+                            <input type="text" id="sessionProgressTag"
+                                placeholder="Avance (Ej. Cap. 3 - 8h, Temp 1 Ep 4, Minuto 55...)"
+                                class="flex-1 bg-steam-card border border-steam-cardLight focus:border-steam-warn rounded px-3 py-1.5 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none">
+                        </div>
+
+                        <textarea id="sessionNotesInput" rows="2"
+                            placeholder="¿Qué pasó en esta sesión? Ej. El jefe del templo tiene gran diseño, pero hubo crasheos en la misión principal..."
+                            class="w-full bg-steam-card border border-steam-cardLight focus:border-steam-warn rounded px-3 py-2 text-xs sm:text-sm text-steam-text placeholder-steam-muted/45 focus:outline-none resize-y leading-relaxed"></textarea>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <label class="inline-flex items-center gap-2 text-[11px] text-steam-muted cursor-pointer select-none">
+                                <input type="checkbox" id="includeSessionsInManual" onchange="toggleIncludeSessionsManual(this.checked)"
+                                    class="rounded bg-steam-card border-steam-cardLight text-steam-blue focus:ring-0 cursor-pointer">
+                                <span>Incluir bitácora en compilación manual</span>
+                            </label>
+
+                            <button type="submit"
+                                class="bg-steam-warn/90 hover:bg-steam-warn text-steam-topbar px-4 py-1.5 rounded text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow transition cursor-pointer">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                <span>Registrar Sesión</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <div id="sessionsListContainer" class="space-y-2.5 max-h-80 overflow-y-auto pr-1"></div>
+                </section>
+
+                <!-- 3. Ponderación Positiva y Negativa (1/5 a 5/5) -->
+                <div class="grid grid-cols-1 gap-6">
+                    <!-- Puntos Positivos -->
+                    <section class="bg-steam-card/90 backdrop-blur border border-steam-pos/30 rounded-lg p-5 shadow-xl">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded bg-steam-posBg flex items-center justify-center shadow">
+                                    <i data-lucide="thumbs-up" class="w-4 h-4 text-white fill-white/20"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-sm font-bold text-white uppercase tracking-wide">3A. Puntos Positivos (+)</h2>
+                                    <p class="text-[11px] text-steam-muted">Aciertos con peso de impacto (1/5 leve a 5/5 determinante / obra maestra)</p>
+                                </div>
+                            </div>
+                            <span id="posTotalBadge" class="text-xs font-bold bg-steam-posBg/40 text-steam-pos px-2.5 py-1 rounded border border-steam-pos/30">
+                                0 pts
+                            </span>
+                        </div>
+
+                        <form onsubmit="addPoint(event, 'pos')" class="flex flex-col sm:flex-row gap-2 mb-4">
+                            <input type="text" id="inputPosText" placeholder="Ej. Combate táctico profundo y jefes memorables..."
+                                class="flex-1 bg-[#101822] border border-steam-cardLight focus:border-steam-pos rounded px-3 py-2 text-sm text-white placeholder-steam-muted/50 focus:outline-none">
+                            
+                            <div class="flex gap-2">
+                                <select id="inputPosWeight" aria-label="Peso positivo"
+                                    class="bg-[#101822] border border-steam-cardLight focus:border-steam-pos rounded px-2.5 py-2 text-xs font-semibold text-steam-pos focus:outline-none cursor-pointer">
+                                    <option value="1">1/5 • Leve</option>
+                                    <option value="2">2/5 • Agradable</option>
+                                    <option value="3" selected>3/5 • Muy bueno</option>
+                                    <option value="4">4/5 • Excelente</option>
+                                    <option value="5">5/5 • Determinante</option>
+                                </select>
+                                <button type="submit" class="btn-steam-green px-4 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 shadow cursor-pointer">
+                                    <i data-lucide="plus" class="w-4 h-4"></i> Agregar
+                                </button>
+                            </div>
+                        </form>
+
+                        <ul id="listPositive" class="space-y-2"></ul>
+                    </section>
+
+                    <!-- Puntos Negativos -->
+                    <section class="bg-steam-card/90 backdrop-blur border border-steam-neg/30 rounded-lg p-5 shadow-xl">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded bg-steam-negBg flex items-center justify-center shadow">
+                                    <i data-lucide="thumbs-down" class="w-4 h-4 text-white fill-white/20"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-sm font-bold text-white uppercase tracking-wide">3B. Puntos Negativos (-)</h2>
+                                    <p class="text-[11px] text-steam-muted">Fallos con gravedad (1/5 leve, 4/5 afecta tiempo de juego, 5/5 crítico)</p>
+                                </div>
+                            </div>
+                            <span id="negTotalBadge" class="text-xs font-bold bg-steam-negBg/40 text-steam-neg px-2.5 py-1 rounded border border-steam-neg/30">
+                                0 pts
+                            </span>
+                        </div>
+
+                        <form onsubmit="addPoint(event, 'neg')" class="flex flex-col sm:flex-row gap-2 mb-4">
+                            <input type="text" id="inputNegText" placeholder="Ej. Crashea tanto tiempo en esta misión y afecta tiempo de juego..."
+                                class="flex-1 bg-[#101822] border border-steam-cardLight focus:border-steam-neg rounded px-3 py-2 text-sm text-white placeholder-steam-muted/50 focus:outline-none">
+                            
+                            <div class="flex gap-2">
+                                <select id="inputNegWeight" aria-label="Gravedad negativa"
+                                    class="bg-[#101822] border border-steam-cardLight focus:border-steam-neg rounded px-2.5 py-2 text-xs font-semibold text-steam-neg focus:outline-none cursor-pointer">
+                                    <option value="1">1/5 • Leve</option>
+                                    <option value="2">2/5 • Mejorable</option>
+                                    <option value="3">3/5 • Notable</option>
+                                    <option value="4" selected>4/5 • Grave (afecta mucho)</option>
+                                    <option value="5">5/5 • Crítico / Determinante</option>
+                                </select>
+                                <button type="submit" class="bg-steam-negBg hover:bg-steam-neg text-white px-4 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 transition shadow cursor-pointer">
+                                    <i data-lucide="plus" class="w-4 h-4"></i> Agregar
+                                </button>
+                            </div>
+                        </form>
+
+                        <ul id="listNegative" class="space-y-2"></ul>
+                    </section>
+                </div>
+
+                <!-- 4. Apartados de Análisis Detallado Personalizables -->
+                <section class="bg-steam-card/90 backdrop-blur border border-steam-blue/30 rounded-lg p-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 class="text-sm font-bold uppercase tracking-wider text-steam-blue flex items-center gap-2">
+                                <i data-lucide="layout-list" class="w-4 h-4"></i>
+                                4. Apartados de Análisis Detallado
+                            </h2>
+                            <p class="text-[11px] text-steam-muted mt-0.5">Edita títulos en línea, reordena, asigna nota (1-5) o crea apartados propios.</p>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="applySectionPreset('game')"
+                                class="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-[11px] font-semibold text-steam-text border border-white/10 transition flex items-center gap-1 cursor-pointer">
+                                🎮 Plantilla Juego
+                            </button>
+                            <button type="button" onclick="applySectionPreset('media')"
+                                class="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-[11px] font-semibold text-steam-text border border-white/10 transition flex items-center gap-1 cursor-pointer">
+                                🎬 Plantilla Cine/Series
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Formulario + Agregar Apartado -->
+                    <form onsubmit="addCustomSection(event)" class="bg-[#101822]/90 border border-white/10 rounded-lg p-3 mb-4">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-steam-muted mb-2 flex items-center gap-1.5">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-steam-blue"></i>
+                            + Agregar Apartado Personalizado
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <select id="newSectionIcon" aria-label="Ícono del apartado"
+                                class="bg-steam-card border border-steam-cardLight rounded px-2.5 py-2 text-sm text-white focus:outline-none cursor-pointer sm:w-20">
+                                <option value="🎮">🎮</option>
+                                <option value="📖">📖</option>
+                                <option value="🌍">🌍</option>
+                                <option value="🎨">🎨</option>
+                                <option value="🎵">🎵</option>
+                                <option value="⚙️">⚙️</option>
+                                <option value="⭐">⭐</option>
+                                <option value="💀">💀</option>
+                                <option value="🎭">🎭</option>
+                                <option value="🎬">🎬</option>
+                                <option value="⏱️">⏱️</option>
+                                <option value="🔥">🔥</option>
+                                <option value="🏆">🏆</option>
+                            </select>
+                            <input type="text" id="newSectionTitle" placeholder="Nombre del apartado (Ej. Multijugador, Banda Sonora, Doblaje, Rejugabilidad...)"
+                                class="flex-1 bg-steam-card border border-steam-cardLight focus:border-steam-blue rounded px-3 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none">
+                            <button type="submit" class="btn-steam-blue px-4 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 shadow cursor-pointer">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Agregar
+                            </button>
+                        </div>
+                    </form>
+
+                    <div id="sectionsContainer" class="space-y-3"></div>
+                </section>
+
+            </div>
+
+            <!-- COLUMNA DERECHA (5 cols) -->
+            <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-28">
+
+                <!-- 5. Motor de Puntuación Estilo Steam -->
+                <section class="bg-gradient-to-b from-steam-cardLight/80 to-steam-card border border-steam-blue/25 rounded-lg p-5 shadow-2xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-steam-muted">Veredicto Ponderado Steam</span>
+                        <span id="steamScoreLabel" class="text-sm font-extrabold text-steam-muted">Sin datos suficientes</span>
+                    </div>
+
+                    <div class="flex items-center justify-between bg-[#101822]/80 rounded-lg p-4 border border-white/5 mb-4">
+                        <div>
+                            <div class="text-[11px] uppercase tracking-wider text-steam-muted font-semibold">Calificación Final</div>
+                            <div class="flex items-baseline gap-1.5 mt-0.5">
+                                <span id="finalScoreNum" class="text-4xl font-black text-white tracking-tight">--</span>
+                                <span class="text-sm font-bold text-steam-muted">/ 10</span>
+                            </div>
+                        </div>
+
+                        <div class="text-right space-y-1">
+                            <div class="text-xs font-semibold text-steam-pos flex items-center justify-end gap-1.5">
+                                <span id="posPercentText">0%</span> Positivo
+                                <i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="text-xs font-semibold text-steam-neg flex items-center justify-end gap-1.5">
+                                <span id="negPercentText">0%</span> Negativo
+                                <i data-lucide="thumbs-down" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="text-[11px] text-steam-muted">
+                                Peso total: <span id="totalWeightText" class="text-white font-semibold">0</span> pts
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="w-full h-3.5 bg-[#101822] rounded-full overflow-hidden flex p-0.5 border border-white/10">
+                            <div id="barPositive" style="width: 50%" class="bg-gradient-to-r from-steam-blue to-steam-pos h-full rounded-l-full transition-all duration-500"></div>
+                            <div id="barNegative" style="width: 50%" class="bg-steam-neg h-full rounded-r-full transition-all duration-500"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] text-steam-muted font-medium">
+                            <span id="posSumDetail">S+: 0 pts (0 items)</span>
+                            <span id="negSumDetail">S-: 0 pts (0 items)</span>
+                        </div>
+                    </div>
+
+                    <!-- Alerta de fallos graves 4/5 o 5/5 -->
+                    <div id="severeAlert" class="hidden mt-4 bg-steam-negBg/40 border border-steam-neg rounded-md p-3 flex items-start gap-2.5">
+                        <i data-lucide="alert-triangle" class="w-5 h-5 text-steam-neg shrink-0 mt-0.5"></i>
+                        <div>
+                            <div id="severeAlertTitle" class="text-xs font-bold text-white uppercase tracking-wide">¡Fallo Grave Detectado!</div>
+                            <p id="severeAlertBody" class="text-[11px] text-steam-text/90 mt-0.5">Has registrado fallos de gravedad 4/5 o 5/5 que penalizan el veredicto.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 6. Generador de Opinión en 3 Modos + Copiado -->
+                <section class="bg-steam-card/95 border border-white/10 rounded-lg p-5 shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                            <i data-lucide="cpu" class="w-4 h-4 text-steam-blue"></i>
+                            5. Generador de Opinión (3 Modos)
+                        </h2>
+                        <span id="reviewScopeTag" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-steam-warn/20 text-steam-warn border border-steam-warn/30">
+                            IMPRESIONES HASTA EL MOMENTO
+                        </span>
+                    </div>
+
+                    <!-- Selector de 3 Modos -->
+                    <div class="grid grid-cols-3 gap-1.5 bg-[#101822] p-1 rounded-lg border border-steam-cardLight mb-3">
+                        <button type="button" onclick="setGenerationMode('manual')" data-mode="manual"
+                            class="mode-btn py-2 px-2 rounded text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition text-steam-muted hover:text-white cursor-pointer">
+                            <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                            <span>Solo Manual</span>
+                        </button>
+                        <button type="button" onclick="setGenerationMode('ai')" data-mode="ai"
+                            class="mode-btn py-2 px-2 rounded text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition bg-steam-cardLight text-white shadow cursor-pointer">
+                            <i data-lucide="bot" class="w-3.5 h-3.5 text-steam-blue"></i>
+                            <span>IA Completa</span>
+                        </button>
+                        <button type="button" onclick="setGenerationMode('hybrid')" data-mode="hybrid"
+                            class="mode-btn py-2 px-2 rounded text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition text-steam-muted hover:text-white cursor-pointer">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span>Híbrido (Tú+IA)</span>
+                        </button>
+                    </div>
+
+                    <p id="modeDescription" class="text-[11px] text-steam-muted bg-[#101822]/70 border border-white/5 rounded px-3 py-2 mb-3 leading-relaxed">
+                        <strong class="text-steam-blue">IA Completa:</strong> Gemini analiza tus pesos positivos/negativos (1/5–5/5), apartados personalizados, bitácora y estado de avance.
+                    </p>
+
+                    <button type="button" id="btnGenerateAction" onclick="executeReviewGeneration()"
+                        class="w-full btn-steam-blue py-3 px-4 rounded font-bold text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg mb-4 cursor-pointer">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span id="btnGenerateLabel">Generar Opinión con IA</span>
+                    </button>
+
+                    <!-- Indicador de carga IA -->
+                    <div id="aiLoading" class="hidden py-6 flex flex-col items-center justify-center text-center space-y-2.5 bg-[#101822]/60 rounded border border-steam-blue/20 mb-3">
+                        <div class="w-7 h-7 border-2 border-steam-blue border-t-transparent rounded-full animate-spin"></div>
+                        <div class="text-xs font-medium text-steam-blue">Procesando ponderación, sesiones y redactando crítica...</div>
+                    </div>
+
+                    <!-- Caja de texto editable -->
+                    <div class="mb-4">
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="aiVerdictText" class="text-[11px] text-steam-muted">Resultado final (editable):</label>
+                            <span id="wordCount" class="text-[10px] text-steam-muted">0 palabras</span>
+                        </div>
+                        <textarea id="aiVerdictText" rows="7" oninput="updateWordCount()"
+                            placeholder="Aquí se generará la crítica en modo Solo Manual, IA Completa o Híbrido..."
+                            class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded-md p-3.5 text-xs sm:text-sm text-steam-text leading-relaxed focus:outline-none resize-y"></textarea>
+                    </div>
+
+                    <!-- Copiado en 1 Clic -->
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <button type="button" onclick="copyFormattedReview('clean')"
+                            class="py-2.5 px-3 rounded bg-[#101822] hover:bg-steam-cardLight text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 transition cursor-pointer">
+                            <i data-lucide="copy" class="w-3.5 h-3.5 text-steam-pos"></i>
+                            <span>Texto Limpio</span>
+                        </button>
+
+                        <button type="button" onclick="copyFormattedReview('bbcode')"
+                            class="py-2.5 px-3 rounded bg-[#101822] hover:bg-steam-cardLight text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 transition cursor-pointer">
+                            <i data-lucide="code-2" class="w-3.5 h-3.5 text-steam-blue"></i>
+                            <span>BBCode Steam</span>
+                        </button>
+                    </div>
+
+                    <!-- Guardar y Continuar Después / Finalizar Reseña -->
+                    <div class="space-y-2 pt-3 border-t border-white/10">
+                        <button type="button" onclick="saveAndContinueLater()"
+                            class="w-full py-3 px-4 rounded bg-steam-warn/20 hover:bg-steam-warn text-steam-warn hover:text-steam-topbar text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 border border-steam-warn/45 transition shadow-lg cursor-pointer">
+                            <i data-lucide="bookmark" class="w-4 h-4"></i>
+                            <span>Guardar y continuar después</span>
+                        </button>
+
+                        <button type="button" onclick="finalizeReview()"
+                            class="w-full btn-steam-green py-3 px-4 rounded text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg cursor-pointer">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Finalizar Reseña (Enviar a Historial)</span>
+                        </button>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- 6. CENTRO DE RESPALDO EXTERNO Y MIGRACIÓN DE PC (CARD INFERIOR)   -->
+        <!-- ================================================================= -->
+        <section class="bg-steam-card/95 border border-steam-warn/35 rounded-xl p-5 sm:p-6 shadow-2xl">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/10">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-steam-warn/20 border border-steam-warn/40 flex items-center justify-center shrink-0">
+                        <i data-lucide="shield-check" class="w-5 h-5 text-steam-warn"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">
+                            Respaldo Externo y Migración de PC (Guardar Externamente)
+                        </h2>
+                        <p class="text-xs text-steam-muted mt-0.5">
+                            Exporta todo tu historial, obras en progreso y pestañas activas en un archivo externo para cambiar de computadora sin perder ningún análisis.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Estadísticas en vivo -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+                    <div class="bg-[#101822] border border-white/10 rounded-lg px-3 py-2 text-center min-w-[92px]">
+                        <div class="text-base font-black text-white" id="statTotalSaved">0</div>
+                        <div class="text-[10px] uppercase text-steam-muted font-semibold">Total Guardadas</div>
+                    </div>
+                    <div class="bg-[#101822] border border-white/10 rounded-lg px-3 py-2 text-center min-w-[92px]">
+                        <div class="text-base font-black text-steam-blue" id="statOpenTabs">1</div>
+                        <div class="text-[10px] uppercase text-steam-muted font-semibold">Pestañas Activas</div>
+                    </div>
+                    <div class="bg-[#101822] border border-white/10 rounded-lg px-3 py-2 text-center min-w-[125px]">
+                        <div class="text-xs font-bold text-steam-warn" id="statLastBackup">Sin respaldo aún</div>
+                        <div class="text-[10px] uppercase text-steam-muted font-semibold mt-0.5">Último Respaldo</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
+                <button type="button" onclick="downloadFullBackupJSON()"
+                    class="btn-steam-green py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Descargar Respaldo Completo (.json)</span>
+                </button>
+
+                <button type="button" onclick="triggerExternalJsonImport()"
+                    class="btn-steam-blue py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>Restaurar / Importar Respaldo (.json)</span>
+                </button>
+
+                <button type="button" onclick="exportAllAsReadableTxt()"
+                    class="py-3 px-4 rounded-lg bg-[#101822] hover:bg-steam-cardLight text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 border border-white/15 transition cursor-pointer">
+                    <i data-lucide="file-text" class="w-4 h-4 text-steam-blue"></i>
+                    <span>Exportar Todo en Texto Legible (.txt)</span>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Input oculto global para importar archivos JSON externos -->
+    <input type="file" id="globalJsonFileInput" accept=".json,application/json" onchange="handleExternalJsonFileSelected(event)" class="hidden">
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: PANTALLA DE BIENVENIDA AL ABRIR POR PRIMERA VEZ (NO F5)      -->
+    <!-- ===================================================================== -->
+    <div id="startupModal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-steam-topbar border border-steam-blue/40 rounded-2xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl space-y-5 animate-modal my-auto">
+            <!-- Encabezado -->
+            <div class="flex items-center gap-3.5 border-b border-white/10 pb-4">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#2a475e] to-[#101822] border border-steam-blue/50 flex items-center justify-center shrink-0 shadow-lg">
+                    <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="3" y="5" width="26" height="22" rx="5" stroke="#66c0f4" stroke-width="2.2"/>
+                        <path d="M9 19L13.5 14L17 17.5L23 11" stroke="#a4d007" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="23" cy="11" r="2.2" fill="#a4d007"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded bg-steam-blue/15 text-steam-blue border border-steam-blue/30">
+                        CK Studio Analysis
+                    </span>
+                    <h2 class="text-lg sm:text-xl font-black text-white mt-1">Bienvenido a Ckriecs Studio Analysis</h2>
+                    <p class="text-xs text-steam-muted">Elige cómo deseas comenzar tu sesión de análisis hoy.</p>
+                </div>
+            </div>
+
+            <!-- Botones principales de inicio -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button type="button" onclick="startupStartNewAnalysis()"
+                    class="btn-steam-green p-4 rounded-xl text-left flex items-center gap-3 shadow-lg cursor-pointer">
+                    <div class="w-10 h-10 rounded-lg bg-black/25 flex items-center justify-center shrink-0">
+                        <i data-lucide="file-plus-2" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs sm:text-sm font-black uppercase tracking-wide text-white">Iniciar Nuevo Análisis</div>
+                        <div class="text-[11px] text-white/85 mt-0.5">Abrir una plantilla en blanco limpia.</div>
+                    </div>
+                </button>
+
+                <button type="button" id="btnStartupRestoreSession" onclick="startupContinuePreviousSession()"
+                    class="btn-steam-blue p-4 rounded-xl text-left flex items-center gap-3 shadow-lg cursor-pointer">
+                    <div class="w-10 h-10 rounded-lg bg-black/25 flex items-center justify-center shrink-0">
+                        <i data-lucide="history" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs sm:text-sm font-black uppercase tracking-wide text-white">Continuar Sesión Anterior</div>
+                        <div class="text-[11px] text-white/85 mt-0.5" id="startupPrevSessionDesc">Restaurar pestañas abiertas previas.</div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Listado de Obras Guardadas (En Progreso y Completadas) -->
+            <div class="bg-[#101822] border border-white/10 rounded-xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-steam-blue flex items-center gap-1.5">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                        Obras Guardadas (En Progreso y Completadas)
+                    </span>
+                    <span class="text-[11px] text-steam-muted" id="startupSavedCountLabel">0 obras</span>
+                </div>
+
+                <div id="startupSavedWorksList" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    <!-- Renderizado dinámico -->
+                </div>
+            </div>
+
+            <!-- Pie: Importar respaldo externo (.json) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+                <span class="text-[11px] text-steam-muted">¿Cambias de computadora o tienes un respaldo?</span>
+                <button type="button" onclick="triggerExternalJsonImport(true)"
+                    class="px-3.5 py-2 rounded-lg bg-steam-warn/15 hover:bg-steam-warn text-steam-warn hover:text-steam-topbar text-xs font-bold border border-steam-warn/40 transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                    <span>Importar Respaldo Externo (.json)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: GUARDIA DE "+ NUEVA RESEÑA" / CERRAR PESTAÑA CON DATOS       -->
+    <!-- ===================================================================== -->
+    <div id="newReviewGuardModal" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-steam-topbar border border-steam-warn/50 rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-modal">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-steam-warn/20 border border-steam-warn flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 text-steam-warn"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-black text-white" id="guardModalHeading">¿Qué deseas hacer con la reseña actual?</h3>
+                    <p class="text-xs text-steam-muted mt-1 leading-relaxed" id="guardModalSubtext">
+                        Tienes avances escritos en <strong class="text-white" id="guardModalWorkTitle">"esta reseña"</strong>. Elige si deseas conservarla o borrarla por completo.
+                    </p>
+                </div>
+            </div>
+
+            <div class="space-y-2.5 pt-2">
+                <!-- Opción 1: Guardar y continuar después -->
+                <button type="button" onclick="confirmGuardSaveAndContinue()"
+                    class="w-full btn-steam-green py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="bookmark-check" class="w-4 h-4"></i>
+                    <span>1. Guardar y continuar después</span>
+                </button>
+
+                <!-- Opción 2: Cerrar sin guardar (Borrar datos) -->
+                <button type="button" onclick="confirmGuardDiscardAndPurge()"
+                    class="w-full py-3 px-4 rounded-lg bg-steam-negBg hover:bg-steam-neg text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 border border-steam-neg transition shadow cursor-pointer">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    <span>2. Cerrar sin guardar (Borrar datos)</span>
+                </button>
+
+                <!-- Opción 3: Cancelar -->
+                <button type="button" onclick="closeNewReviewGuardModal()"
+                    class="w-full py-2.5 px-4 rounded-lg bg-[#101822] hover:bg-steam-cardLight text-steam-text text-xs font-bold border border-white/10 transition cursor-pointer">
+                    3. Cancelar y seguir editando
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: CONFIRMACIÓN AL GUARDAR O FINALIZAR RESEÑA                   -->
+    <!-- ===================================================================== -->
+    <div id="archiveConfirmationModal" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-steam-topbar border border-steam-blue/40 rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-modal">
+            <div class="flex items-start gap-3.5 border-b border-white/10 pb-4">
+                <div id="archiveModalIconBox" class="w-11 h-11 rounded-xl bg-steam-posBg/40 border border-steam-pos flex items-center justify-center shrink-0">
+                    <i data-lucide="check-circle-2" class="w-6 h-6 text-steam-pos"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded bg-steam-blue/15 text-steam-blue border border-steam-blue/30">
+                        Ckriecs Studio Analysis
+                    </span>
+                    <h3 id="archiveModalTitle" class="text-lg font-black text-white mt-1">¡Se guardó correctamente!</h3>
+                    <p id="archiveModalStatusMsg" class="text-xs sm:text-sm text-steam-text mt-1 leading-relaxed"></p>
+                </div>
+            </div>
+
+            <div class="bg-[#101822] border border-white/10 rounded-lg p-4 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-steam-muted">Obra archivada:</span>
+                    <span id="archiveModalWorkName" class="font-bold text-white truncate max-w-[260px]">--</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-steam-muted">Puntaje calculado:</span>
+                    <span id="archiveModalScore" class="font-extrabold text-steam-blue">-- / 10</span>
+                </div>
+                <div class="pt-2 border-t border-white/10 flex items-center gap-2 text-steam-pos font-semibold">
+                    <i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
+                    <span>Se cargó una nueva plantilla en blanco en esta pestaña para analizar otra obra.</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" onclick="closeArchiveConfirmationModal()"
+                    class="btn-steam-green py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow cursor-pointer">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>Continuar con Nueva Plantilla</span>
+                </button>
+                <button type="button" onclick="viewArchivedFromConfirmation()"
+                    class="py-3 px-4 rounded-lg bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="library" class="w-4 h-4"></i>
+                    <span>Ver en Mis Obras</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: IMPORTACIÓN DE RESPALDO JSON (COMBINAR O REEMPLAZAR)         -->
+    <!-- ===================================================================== -->
+    <div id="importChoiceModal" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-steam-topbar border border-steam-blue/40 rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-modal">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-steam-blue/20 border border-steam-blue flex items-center justify-center shrink-0">
+                    <i data-lucide="folder-sync" class="w-5 h-5 text-steam-blue"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-black text-white">Restaurar Respaldo Externo (.json)</h3>
+                    <p class="text-xs text-steam-muted mt-1 leading-relaxed" id="importSummaryText">
+                        Se detectaron obras en el archivo seleccionado. ¿Cómo deseas importarlas?
+                    </p>
+                </div>
+            </div>
+
+            <div class="space-y-2.5 pt-1">
+                <button type="button" onclick="applyImportedBackup('merge')"
+                    class="w-full btn-steam-green py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="git-merge" class="w-4 h-4"></i>
+                    <span>Combinar con historial actual (Sin duplicados)</span>
+                </button>
+
+                <button type="button" onclick="applyImportedBackup('replace')"
+                    class="w-full btn-steam-blue py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>Reemplazar historial completo</span>
+                </button>
+
+                <button type="button" onclick="closeImportChoiceModal()"
+                    class="w-full py-2.5 px-4 rounded-lg bg-[#101822] hover:bg-steam-cardLight text-steam-text text-xs font-bold border border-white/10 transition cursor-pointer">
+                    Cancelar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 5: CENTRO DE RESPALDO EXTERNO (ACCESO DESDE HEADER)             -->
+    <!-- ===================================================================== -->
+    <div id="backupHubModal" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-steam-topbar border border-steam-warn/40 rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-modal">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-steam-warn/20 border border-steam-warn/40 flex items-center justify-center">
+                        <i data-lucide="hard-drive-download" class="w-5 h-5 text-steam-warn"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-sm uppercase tracking-wider">Respaldo Externo y Migración</h3>
+                        <p class="text-[11px] text-steam-muted">Guarda o traslada tus reseñas entre equipos</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeBackupModal()" class="text-steam-muted hover:text-white p-1 rounded cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-[#101822] border border-white/10 rounded-lg p-3">
+                    <div class="text-lg font-black text-white" id="modalStatTotalSaved">0</div>
+                    <div class="text-[10px] uppercase text-steam-muted">Guardadas</div>
+                </div>
+                <div class="bg-[#101822] border border-white/10 rounded-lg p-3">
+                    <div class="text-lg font-black text-steam-blue" id="modalStatOpenTabs">1</div>
+                    <div class="text-[10px] uppercase text-steam-muted">Pestañas</div>
+                </div>
+                <div class="bg-[#101822] border border-white/10 rounded-lg p-3">
+                    <div class="text-xs font-bold text-steam-warn mt-1" id="modalStatLastBackup">Nunca</div>
+                    <div class="text-[10px] uppercase text-steam-muted mt-1">Último Backup</div>
+                </div>
+            </div>
+
+            <div class="space-y-2.5">
+                <button type="button" onclick="downloadFullBackupJSON()"
+                    class="w-full btn-steam-green py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Descargar Respaldo Completo (.json)</span>
+                </button>
+
+                <button type="button" onclick="triggerExternalJsonImport()"
+                    class="w-full btn-steam-blue py-3 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>Restaurar / Importar Respaldo (.json)</span>
+                </button>
+
+                <button type="button" onclick="exportAllAsReadableTxt()"
+                    class="w-full py-2.5 px-4 rounded-lg bg-[#101822] hover:bg-steam-cardLight text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 border border-white/15 transition cursor-pointer">
+                    <i data-lucide="file-text" class="w-4 h-4 text-steam-blue"></i>
+                    <span>Exportar Todo en Texto Legible (.txt)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 6: APP .EXE / ESCRITORIO Y MÓVIL                                -->
+    <!-- ===================================================================== -->
+    <div id="exeModal" class="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-steam-topbar border border-steam-cardLight rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-modal">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded bg-steam-blue/20 flex items-center justify-center">
+                        <i data-lucide="monitor-smartphone" class="w-4 h-4 text-steam-blue"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-white text-sm uppercase tracking-wider">Ckriecs Studio Analysis — Escritorio y Móvil</h3>
+                        <p class="text-[11px] text-steam-muted">Aplicación autónoma en 1 archivo HTML</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleExeModal()" class="text-steam-muted hover:text-white p-1 rounded cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-2 text-xs">
+                <div class="font-bold text-steam-pos flex items-center gap-1.5">
+                    <i data-lucide="monitor" class="w-4 h-4"></i> En Escritorio (Ventana Independiente o .EXE)
+                </div>
+                <p class="text-steam-muted leading-relaxed">
+                    Descarga <code class="text-white">ckriecs_studio_analysis.html</code> en tu Escritorio, ábrelo en Chrome/Edge y pulsa <span class="text-white font-semibold">Menú (⋮) → Guardar y compartir → Crear acceso directo (Abrir como ventana)</span>. Para crear un ejecutable <code class="text-steam-blue">.exe</code> real:
+                </p>
+                <pre class="bg-steam-topbar border border-steam-cardLight rounded p-2 text-[11px] text-steam-blue overflow-x-auto select-all">npx nativefier "ckriecs_studio_analysis.html" --name "Ckriecs Studio Analysis"</pre>
+                <button type="button" onclick="downloadStandaloneHTML()" class="btn-steam-green w-full py-2.5 px-3 rounded font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Descargar ckriecs_studio_analysis.html</span>
+                </button>
+            </div>
+
+            <div class="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-1.5 text-xs">
+                <div class="font-bold text-steam-blue flex items-center gap-1.5">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i> En Celular (Android / iPhone)
+                </div>
+                <p class="text-steam-muted leading-relaxed">
+                    Envía <code class="text-white">ckriecs_studio_analysis.html</code> a tu teléfono y ábrelo con <span class="text-white font-semibold">Chrome</span> (Android) o <span class="text-white font-semibold">Safari</span> (iPhone). Usa <span class="text-steam-warn">Respaldo Externo (.json)</span> para sincronizar tus reseñas entre dispositivos.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- DRAWER LATERAL: MIS OBRAS / HISTORIAL                                 -->
+    <!-- ===================================================================== -->
+    <div id="historyOverlay" onclick="toggleHistoryDrawer()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+    <aside id="historyDrawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-steam-topbar border-l border-steam-cardLight z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl">
+        <div class="p-4 border-b border-steam-cardLight flex items-center justify-between bg-[#12151a]">
+            <div class="flex items-center gap-2">
+                <i data-lucide="library" class="w-5 h-5 text-steam-blue"></i>
+                <div>
+                    <h3 class="font-bold text-white text-sm uppercase tracking-wider">Mis Obras / Historial</h3>
+                    <p class="text-[10px] text-steam-muted">Ckriecs Studio Analysis</p>
+                </div>
+            </div>
+            <button type="button" onclick="toggleHistoryDrawer()" class="p-1.5 rounded hover:bg-steam-cardLight text-steam-muted hover:text-white transition cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- Pestañas En Progreso vs Terminadas -->
+        <div class="grid grid-cols-2 gap-1.5 p-3 bg-[#12151a]/80 border-b border-steam-cardLight">
+            <button type="button" id="tabDrawerInProgress" onclick="switchDrawerTab('in_progress')"
+                class="py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-warn/20 text-steam-warn border border-steam-warn/40 transition cursor-pointer">
+                <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
+                <span>En Progreso (<span id="tabInProgressCount">0</span>)</span>
+            </button>
+            <button type="button" id="tabDrawerCompleted" onclick="switchDrawerTab('completed')"
+                class="py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-card text-steam-muted border border-white/10 hover:text-white transition cursor-pointer">
+                <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+                <span>Terminadas (<span id="tabCompletedCount">0</span>)</span>
+            </button>
+        </div>
+
+        <!-- Buscador y Filtro por Categoría -->
+        <div class="p-3 space-y-2 border-b border-white/5">
+            <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-steam-muted absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="drawerSearchInput" oninput="renderHistoryList()" placeholder="Buscar por título, plataforma o género..."
+                    class="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded pl-8 pr-3 py-2 text-xs text-white placeholder-steam-muted/50 focus:outline-none">
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="setDrawerCategoryFilter('ALL')" data-filter="ALL" class="drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-steam-cardLight text-white cursor-pointer">Todos</button>
+                <button type="button" onclick="setDrawerCategoryFilter('Videojuego')" data-filter="Videojuego" class="drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-[#101822] text-steam-muted hover:text-white cursor-pointer">🎮 Juegos</button>
+                <button type="button" onclick="setDrawerCategoryFilter('Película')" data-filter="Película" class="drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-[#101822] text-steam-muted hover:text-white cursor-pointer">🎬 Cine</button>
+                <button type="button" onclick="setDrawerCategoryFilter('Serie')" data-filter="Serie" class="drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-[#101822] text-steam-muted hover:text-white cursor-pointer">📺 Series</button>
+            </div>
+        </div>
+
+        <div id="historyList" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+    </aside>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA DE APLICACIÓN (MODULAR Y AUTÓNOMA)                             -->
+    <!-- ===================================================================== -->
+    <script>
+        // ==========================================
+        // 1. CONSTANTES Y PLANTILLAS DE APARTADOS
+        // ==========================================
+        const STORAGE_KEYS = {
+            WORKSPACE: 'ckriecs_workspace_v2',
+            REVIEWS_DB: 'ckriecs_reviews_db_v2',
+            LAST_BACKUP: 'ckriecs_last_backup_v2',
+            SESSION_FLAG: 'ck_studio_session_active'
+        };
+
+        const PRESET_SECTIONS_GAME = [
+            { icon: '🎮', title: 'Jugabilidad' },
+            { icon: '📖', title: 'Historia' },
+            { icon: '🌍', title: 'Mundo / Ambientación' },
+            { icon: '🎨', title: 'Gráficos' },
+            { icon: '🎵', title: 'Sonido' },
+            { icon: '⚙️', title: 'Rendimiento / Bugs' },
+            { icon: '⭐', title: 'Lo Mejor' },
+            { icon: '💀', title: 'Lo Peor' }
+        ];
+
+        const PRESET_SECTIONS_MEDIA = [
+            { icon: '📖', title: 'Trama / Guion' },
+            { icon: '🎭', title: 'Actuaciones' },
+            { icon: '🎬', title: 'Dirección y Fotografía' },
+            { icon: '⏱️', title: 'Ritmo' },
+            { icon: '🎵', title: 'Banda Sonora' },
+            { icon: '⭐', title: 'Lo Mejor' },
+            { icon: '💀', title: 'Lo Peor' }
+        ];
+
+        function createSectionsFromPreset(preset) {
+            return preset.map((item, idx) => ({
+                id: 'sec_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substring(2, 6),
+                icon: item.icon,
+                title: item.title,
+                rating: '',
+                content: ''
+            }));
+        }
+
+        function createBlankReviewObject(category = 'Videojuego') {
+            const preset = category === 'Videojuego' ? PRESET_SECTIONS_GAME : PRESET_SECTIONS_MEDIA;
+            return {
+                id: 'rev_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+                title: '',
+                category: category,
+                platform: '',
+                genre: '',
+                duration: '',
+                isCompleted: false,
+                sessions: [],
+                includeSessionsInManual: false,
+                sections: createSectionsFromPreset(preset),
+                positives: [],
+                negatives: [],
+                generationMode: 'ai',
+                verdictText: '',
+                updatedAt: new Date().toISOString()
+            };
+        }
+
+        // ==========================================
+        // 2. ESTADO MULTI-PESTAÑA EN MEMORIA
+        // ==========================================
+        let workspace = {
+            tabs: [createBlankReviewObject('Videojuego')],
+            activeTabIndex: 0
+        };
+
+        let autosaveTimer = null;
+        let guardContext = { action: 'reset_current', targetTabIndex: null };
+        let pendingBackupData = null;
+        let importFromStartupModal = false;
+        let activeDrawerTab = 'in_progress';
+        let drawerCategoryFilter = 'ALL';
+        let lastArchivedId = null;
+
+        function getActiveTab() {
+            if (!Array.isArray(workspace.tabs) || workspace.tabs.length === 0) {
+                workspace.tabs = [createBlankReviewObject('Videojuego')];
+                workspace.activeTabIndex = 0;
+            }
+            if (workspace.activeTabIndex < 0 || workspace.activeTabIndex >= workspace.tabs.length) {
+                workspace.activeTabIndex = 0;
+            }
+            return workspace.tabs[workspace.activeTabIndex];
+        }
+
+        function tabHasUserContent(tab) {
+            if (!tab) return false;
+            if ((tab.title || '').trim().length > 0) return true;
+            if ((tab.platform || '').trim().length > 0) return true;
+            if ((tab.genre || '').trim().length > 0) return true;
+            if ((tab.duration || '').trim().length > 0) return true;
+            if ((tab.verdictText || '').trim().length > 0) return true;
+            if (Array.isArray(tab.sessions) && tab.sessions.length > 0) return true;
+            if (Array.isArray(tab.positives) && tab.positives.length > 0) return true;
+            if (Array.isArray(tab.negatives) && tab.negatives.length > 0) return true;
+            if (Array.isArray(tab.sections) && tab.sections.some(s => (s.content || '').trim().length > 0 || String(s.rating || '').length > 0)) {
+                return true;
+            }
+            return false;
+        }
+
+        // ==========================================
+        // 3. UTILIDADES Y TOASTS
+        // ==========================================
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function getCategoryEmoji(category) {
+            if (category === 'Película') return '🎬';
+            if (category === 'Serie') return '📺';
+            return '🎮';
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-steam-posBg border-steam-pos text-white',
+                warning: 'bg-[#4d3812] border-steam-warn text-steam-warn',
+                error: 'bg-steam-negBg border-steam-neg text-white',
+                info: 'bg-steam-topbar border-steam-blue text-steam-blue'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                warning: 'alert-circle',
+                error: 'x-circle',
+                info: 'info'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-lg border shadow-2xl text-xs font-semibold animate-modal ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            if (window.lucide) lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        // ==========================================
+        // 4. BASE DE DATOS LOCAL Y GUARDADO AUTOMÁTICO
+        // ==========================================
+        function getReviewsDatabase() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.REVIEWS_DB);
+                const list = raw ? JSON.parse(raw) : [];
+                return Array.isArray(list) ? list : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function setReviewsDatabase(list) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(list));
+                updateAllStatsAndBadges();
+            } catch (err) {
+                console.warn('No se pudo actualizar la base de datos:', err);
+            }
+        }
+
+        function syncCurrentDOMToTab() {
+            const tab = getActiveTab();
+            const titleEl = document.getElementById('workTitle');
+            const platformEl = document.getElementById('workPlatform');
+            const genreEl = document.getElementById('workGenre');
+            const durationEl = document.getElementById('workDuration');
+            const verdictEl = document.getElementById('aiVerdictText');
+
+            if (titleEl) tab.title = titleEl.value;
+            if (platformEl) tab.platform = platformEl.value;
+            if (genreEl) tab.genre = genreEl.value;
+            if (durationEl) tab.duration = durationEl.value;
+            if (verdictEl) tab.verdictText = verdictEl.value;
+        }
+
+        function performImmediateAutoSave() {
+            clearTimeout(autosaveTimer);
+            syncCurrentDOMToTab();
+            const activeTab = getActiveTab();
+            activeTab.updatedAt = new Date().toISOString();
+
+            try {
+                // 1. Guardar espacio de trabajo multi-pestaña
+                localStorage.setItem(STORAGE_KEYS.WORKSPACE, JSON.stringify(workspace));
+
+                // 2. Si la pestaña activa tiene contenido, actualizarla en la base de datos de obras
+                if (tabHasUserContent(activeTab)) {
+                    const metrics = calculateMetricsForTab(activeTab);
+                    const db = getReviewsDatabase();
+                    const record = {
+                        ...JSON.parse(JSON.stringify(activeTab)),
+                        title: (activeTab.title || '').trim() || `${activeTab.category} sin título`,
+                        score10: metrics.score10,
+                        steamLabel: metrics.steamLabel,
+                        posPercent: metrics.posPercent,
+                        negPercent: metrics.negPercent
+                    };
+                    const idx = db.findIndex(item => item.id === record.id);
+                    if (idx >= 0) {
+                        db[idx] = record;
+                    } else {
+                        db.unshift(record);
+                    }
+                    setReviewsDatabase(db);
+                }
+
+                const now = new Date();
+                const timeStr = now.toTimeString().split(' ')[0];
+                const statusEl = document.getElementById('autosaveTimeText');
+                if (statusEl) {
+                    statusEl.textContent = `Guardado automático · ${timeStr}`;
+                }
+            } catch (err) {
+                console.warn('Error en guardado automático:', err);
+            }
+        }
+
+        function scheduleAutoSave() {
+            clearTimeout(autosaveTimer);
+            autosaveTimer = setTimeout(() => {
+                performImmediateAutoSave();
+            }, 250);
+        }
+
+        // ==========================================
+        // 5. DETECCIÓN DE F5 VS APERTURA INICIAL
+        // ==========================================
+        function isPageReload() {
+            if (sessionStorage.getItem(STORAGE_KEYS.SESSION_FLAG) === '1') {
+                return true;
+            }
+            try {
+                const navEntries = performance.getEntriesByType('navigation');
+                if (navEntries && navEntries.length > 0 && navEntries[0].type === 'reload') {
+                    return true;
+                }
+            } catch {}
+            return false;
+        }
+
+        function loadSavedWorkspaceFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.WORKSPACE);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+                    workspace = {
+                        tabs: parsed.tabs.map(t => ({
+                            ...createBlankReviewObject(t.category || 'Videojuego'),
+                            ...t,
+                            sections: Array.isArray(t.sections) && t.sections.length > 0
+                                ? t.sections
+                                : createSectionsFromPreset(t.category === 'Videojuego' ? PRESET_SECTIONS_GAME : PRESET_SECTIONS_MEDIA),
+                            sessions: Array.isArray(t.sessions) ? t.sessions : [],
+                            positives: Array.isArray(t.positives) ? t.positives : [],
+                            negatives: Array.isArray(t.negatives) ? t.negatives : []
+                        })),
+                        activeTabIndex: Math.min(Math.max(0, parsed.activeTabIndex || 0), parsed.tabs.length - 1)
+                    };
+                    return true;
+                }
+            } catch (err) {
+                console.warn('Error leyendo workspace previo:', err);
+            }
+            return false;
+        }
+
+        function openStartupModal() {
+            const modal = document.getElementById('startupModal');
+            const prevBtn = document.getElementById('btnStartupRestoreSession');
+            const prevDesc = document.getElementById('startupPrevSessionDesc');
+            const listContainer = document.getElementById('startupSavedWorksList');
+            const countLabel = document.getElementById('startupSavedCountLabel');
+
+            const hasSavedWorkspace = (() => {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEYS.WORKSPACE);
+                    if (!raw) return false;
+                    const parsed = JSON.parse(raw);
+                    return parsed && Array.isArray(parsed.tabs) && parsed.tabs.some(tabHasUserContent);
+                } catch {
+                    return false;
+                }
+            })();
+
+            if (prevBtn && prevDesc) {
+                if (hasSavedWorkspace) {
+                    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEYS.WORKSPACE));
+                    prevBtn.disabled = false;
+                    prevDesc.textContent = `${parsed.tabs.length} ${parsed.tabs.length === 1 ? 'pestaña activa' : 'pestañas activas'} listas para retomar.`;
+                } else {
+                    prevBtn.disabled = true;
+                    prevDesc.textContent = 'No hay pestañas previas sin cerrar.';
+                }
+            }
+
+            const db = getReviewsDatabase();
+            if (countLabel) countLabel.textContent = `${db.length} ${db.length === 1 ? 'obra' : 'obras'}`;
+
+            if (listContainer) {
+                if (db.length === 0) {
+                    listContainer.innerHTML = `
+                        <div class="text-center py-6 px-3 text-xs text-steam-muted border border-dashed border-white/10 rounded-lg">
+                            Aún no tienes análisis guardados en este equipo. Inicia uno nuevo o importa un respaldo externo (.json).
+                        </div>
+                    `;
+                } else {
+                    listContainer.innerHTML = db.map(item => {
+                        const emoji = getCategoryEmoji(item.category);
+                        const scoreStr = item.score10 !== null && item.score10 !== undefined
+                            ? `${Number(item.score10).toFixed(1)}/10`
+                            : '--/10';
+                        const dateStr = item.updatedAt
+                            ? new Date(item.updatedAt).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+                            : '';
+
+                        return `
+                            <div class="bg-steam-card border border-white/10 hover:border-steam-blue/40 rounded-lg p-3 flex items-center justify-between gap-3 transition">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span>${emoji}</span>
+                                        <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.title || 'Sin título')}</span>
+                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${item.isCompleted ? 'bg-steam-posBg/40 text-steam-pos' : 'bg-steam-warn/20 text-steam-warn'}">
+                                            ${item.isCompleted ? 'Completado' : 'En Progreso'}
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-steam-muted mt-0.5 truncate">
+                                        ${escapeHtml(item.duration || 'Sin avance registrado')} • Nota: <strong class="text-steam-blue">${scoreStr}</strong> • ${dateStr}
+                                    </div>
+                                </div>
+                                <button type="button" onclick="startupOpenSavedWork('${item.id}')"
+                                    class="btn-steam-blue px-3 py-1.5 rounded text-xs font-bold shrink-0 shadow cursor-pointer">
+                                    Continuar
+                                </button>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            if (modal) modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function markSessionActiveAndCloseStartup() {
+            sessionStorage.setItem(STORAGE_KEYS.SESSION_FLAG, '1');
+            const modal = document.getElementById('startupModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function startupStartNewAnalysis() {
+            workspace = {
+                tabs: [createBlankReviewObject('Videojuego')],
+                activeTabIndex: 0
+            };
+            markSessionActiveAndCloseStartup();
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+            showToast('Nuevo análisis iniciado.', 'info');
+        }
+
+        function startupContinuePreviousSession() {
+            loadSavedWorkspaceFromStorage();
+            markSessionActiveAndCloseStartup();
+            renderFullWorkspaceUI();
+            showToast('Sesión anterior restaurada.', 'success');
+        }
+
+        function startupOpenSavedWork(workId) {
+            const db = getReviewsDatabase();
+            const found = db.find(w => w.id === workId);
+            if (!found) return;
+
+            const cloned = {
+                ...createBlankReviewObject(found.category || 'Videojuego'),
+                ...JSON.parse(JSON.stringify(found))
+            };
+            workspace = {
+                tabs: [cloned],
+                activeTabIndex: 0
+            };
+            markSessionActiveAndCloseStartup();
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+            showToast(`Continuando "${cloned.title}".`, 'success');
+        }
+
+        // ==========================================
+        // 6. GESTIÓN MULTI-PESTAÑA (TABS)
+        // ==========================================
+        function renderTabsBar() {
+            const container = document.getElementById('multiTabsContainer');
+            const tabCounter = document.getElementById('bannerTabCounter');
+            if (!container) return;
+
+            if (tabCounter) {
+                const n = workspace.tabs.length;
+                tabCounter.textContent = `${n} ${n === 1 ? 'pestaña abierta' : 'pestañas abiertas'}`;
+            }
+
+            container.innerHTML = workspace.tabs.map((tab, index) => {
+                const isActive = index === workspace.activeTabIndex;
+                const emoji = getCategoryEmoji(tab.category);
+                const label = (tab.title || '').trim() || `Nuevo Análisis #${index + 1}`;
+                const statusDot = tab.isCompleted
+                    ? '<span class="w-1.5 h-1.5 rounded-full bg-steam-pos shrink-0" title="Completado"></span>'
+                    : '<span class="w-1.5 h-1.5 rounded-full bg-steam-warn shrink-0" title="En progreso"></span>';
+
+                return `
+                    <div onclick="switchToTab(${index})"
+                        class="group flex items-center gap-2 px-3 py-1.5 rounded-t-md border text-xs font-semibold cursor-pointer transition max-w-[210px] shrink-0 ${
+                            isActive
+                                ? 'bg-steam-card border-steam-blue/60 text-white shadow-md'
+                                : 'bg-steam-topbar/80 border-white/10 text-steam-muted hover:text-white hover:bg-steam-card/60'
+                        }">
+                        <span class="shrink-0">${emoji}</span>
+                        ${statusDot}
+                        <span class="truncate">${escapeHtml(label)}</span>
+                        <button type="button" onclick="event.stopPropagation(); requestCloseTab(${index})" title="Cerrar pestaña"
+                            class="ml-1 w-4 h-4 rounded hover:bg-steam-negBg hover:text-white flex items-center justify-center text-[13px] leading-none transition cursor-pointer">
+                            ×
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function switchToTab(targetIndex) {
+            if (targetIndex === workspace.activeTabIndex) return;
+            if (targetIndex < 0 || targetIndex >= workspace.tabs.length) return;
+
+            performImmediateAutoSave();
+            workspace.activeTabIndex = targetIndex;
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+        }
+
+        function createNewTab(announce = false) {
+            performImmediateAutoSave();
+            const newTab = createBlankReviewObject('Videojuego');
+            workspace.tabs.push(newTab);
+            workspace.activeTabIndex = workspace.tabs.length - 1;
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+            if (announce) {
+                showToast(`Pestaña #${workspace.tabs.length} creada.`, 'info');
+            }
+        }
+
+        function requestCloseTab(tabIndex) {
+            if (tabIndex === workspace.activeTabIndex) {
+                syncCurrentDOMToTab();
+            }
+            const targetTab = workspace.tabs[tabIndex];
+            if (!targetTab) return;
+
+            if (!tabHasUserContent(targetTab)) {
+                executeCloseTabWithoutSaving(tabIndex, false);
+                return;
+            }
+
+            guardContext = { action: 'close_tab', targetTabIndex: tabIndex };
+            openNewReviewGuardModal(targetTab, '¿Deseas guardar esta pestaña antes de cerrarla?');
+        }
+
+        function executeCloseTabWithoutSaving(tabIndex, purgeFromDb) {
+            const targetTab = workspace.tabs[tabIndex];
+            if (purgeFromDb && targetTab) {
+                const db = getReviewsDatabase().filter(item => item.id !== targetTab.id);
+                setReviewsDatabase(db);
+            }
+
+            workspace.tabs.splice(tabIndex, 1);
+            if (workspace.tabs.length === 0) {
+                workspace.tabs.push(createBlankReviewObject('Videojuego'));
+                workspace.activeTabIndex = 0;
+            } else if (workspace.activeTabIndex >= workspace.tabs.length) {
+                workspace.activeTabIndex = workspace.tabs.length - 1;
+            }
+
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+        }
+
+        // ==========================================
+        // 7. BOTÓN "+ NUEVA RESEÑA" Y MODAL DE GUARDIA
+        // ==========================================
+        function requestNewReview() {
+            syncCurrentDOMToTab();
+            const currentTab = getActiveTab();
+
+            if (!tabHasUserContent(currentTab)) {
+                workspace.tabs[workspace.activeTabIndex] = createBlankReviewObject(currentTab.category || 'Videojuego');
+                renderFullWorkspaceUI();
+                performImmediateAutoSave();
+                showToast('Plantilla lista para una nueva reseña.', 'info');
+                return;
+            }
+
+            guardContext = { action: 'reset_current', targetTabIndex: workspace.activeTabIndex };
+            openNewReviewGuardModal(currentTab, '¿Qué deseas hacer con la reseña actual?');
+        }
+
+        function openNewReviewGuardModal(tab, headingText) {
+            const modal = document.getElementById('newReviewGuardModal');
+            const headingEl = document.getElementById('guardModalHeading');
+            const titleSpan = document.getElementById('guardModalWorkTitle');
+
+            if (headingEl) headingEl.textContent = headingText;
+            if (titleSpan) {
+                const name = (tab.title || '').trim() || `${tab.category} actual`;
+                titleSpan.textContent = `"${name}"`;
+            }
+
+            if (modal) modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeNewReviewGuardModal() {
+            const modal = document.getElementById('newReviewGuardModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function confirmGuardSaveAndContinue() {
+            closeNewReviewGuardModal();
+
+            if (guardContext.action === 'close_tab' && guardContext.targetTabIndex !== null) {
+                const idx = guardContext.targetTabIndex;
+                const tab = workspace.tabs[idx];
+                if (tab) {
+                    saveTabToDatabaseExplicitly(tab, tab.isCompleted);
+                    executeCloseTabWithoutSaving(idx, false);
+                    showToast(`"${tab.title || 'Reseña'}" guardada en Mis Obras.`, 'success');
+                }
+            } else {
+                const currentTab = getActiveTab();
+                saveTabToDatabaseExplicitly(currentTab, currentTab.isCompleted);
+                const savedName = (currentTab.title || '').trim() || currentTab.category;
+                workspace.tabs[workspace.activeTabIndex] = createBlankReviewObject(currentTab.category || 'Videojuego');
+                renderFullWorkspaceUI();
+                performImmediateAutoSave();
+                showToast(`"${savedName}" guardada. Nueva plantilla lista.`, 'success');
+            }
+        }
+
+        function confirmGuardDiscardAndPurge() {
+            closeNewReviewGuardModal();
+
+            if (guardContext.action === 'close_tab' && guardContext.targetTabIndex !== null) {
+                executeCloseTabWithoutSaving(guardContext.targetTabIndex, true);
+                showToast('Pestaña cerrada y datos eliminados.', 'warning');
+            } else {
+                const currentTab = getActiveTab();
+                const db = getReviewsDatabase().filter(item => item.id !== currentTab.id);
+                setReviewsDatabase(db);
+
+                workspace.tabs[workspace.activeTabIndex] = createBlankReviewObject(currentTab.category || 'Videojuego');
+                renderFullWorkspaceUI();
+                performImmediateAutoSave();
+                showToast('Reseña actual borrada por completo. Plantilla limpia.', 'warning');
+            }
+        }
+
+        // ==========================================
+        // 8. RENDERIZADO COMPLETO DE LA PESTAÑA ACTIVA
+        // ==========================================
+        function renderFullWorkspaceUI() {
+            const tab = getActiveTab();
+
+            const titleEl = document.getElementById('workTitle');
+            const platformEl = document.getElementById('workPlatform');
+            const genreEl = document.getElementById('workGenre');
+            const durationEl = document.getElementById('workDuration');
+            const verdictEl = document.getElementById('aiVerdictText');
+            const includeSessionsEl = document.getElementById('includeSessionsInManual');
+
+            if (titleEl) titleEl.value = tab.title || '';
+            if (platformEl) platformEl.value = tab.platform || '';
+            if (genreEl) genreEl.value = tab.genre || '';
+            if (durationEl) durationEl.value = tab.duration || '';
+            if (verdictEl) verdictEl.value = tab.verdictText || '';
+            if (includeSessionsEl) includeSessionsEl.checked = Boolean(tab.includeSessionsInManual);
+
+            updateCategoryUI(tab.category || 'Videojuego');
+            updateCompletionUI(Boolean(tab.isCompleted));
+            updateGenerationModeUI(tab.generationMode || 'ai');
+
+            renderTabsBar();
+            renderBannerInfo();
+            renderSessions();
+            renderPoints();
+            renderSections();
+            recalculateMetrics();
+            updateWordCount();
+            updateAllStatsAndBadges();
+        }
+
+        function renderBannerInfo() {
+            const tab = getActiveTab();
+            const emojiEl = document.getElementById('bannerCategoryEmoji');
+            const titleEl = document.getElementById('bannerWorkStatusTitle');
+            const sessionsEl = document.getElementById('bannerSessionCount');
+
+            if (emojiEl) emojiEl.textContent = getCategoryEmoji(tab.category);
+            if (titleEl) {
+                const clean = (tab.title || '').trim();
+                titleEl.textContent = clean
+                    ? `${clean} (${tab.category})`
+                    : `Nuevo Análisis (Pestaña ${workspace.activeTabIndex + 1})`;
+            }
+            if (sessionsEl) {
+                const c = (tab.sessions || []).length;
+                sessionsEl.textContent = `${c} ${c === 1 ? 'sesión' : 'sesiones'}`;
+            }
+        }
+
+        // ==========================================
+        // 9. FICHA TÉCNICA: CATEGORÍA Y COMPLETADO
+        // ==========================================
+        function updateCategoryUI(category) {
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                const selected = btn.getAttribute('data-cat') === category;
+                btn.className = selected
+                    ? 'cat-btn active py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition bg-steam-cardLight text-white shadow cursor-pointer'
+                    : 'cat-btn py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition text-steam-muted hover:text-white cursor-pointer';
+            });
+
+            const durationLabel = document.getElementById('workDurationLabel');
+            const durationInput = document.getElementById('workDuration');
+            if (durationLabel && durationInput) {
+                if (category === 'Videojuego') {
+                    durationLabel.textContent = 'Horas Jugadas / Progreso Actual';
+                    durationInput.placeholder = 'Ej. 28.5 hrs • Acto II / Misión Principal';
+                } else if (category === 'Película') {
+                    durationLabel.textContent = 'Duración / Minuto Actual';
+                    durationInput.placeholder = 'Ej. 2h 35m • Vista completa';
+                } else {
+                    durationLabel.textContent = 'Temporadas / Episodios Vistos';
+                    durationInput.placeholder = 'Ej. Temp 1 Ep 6 de 8';
+                }
+            }
+        }
+
+        function setCategory(category) {
+            const tab = getActiveTab();
+            const prevCategory = tab.category;
+            tab.category = category;
+
+            // Si los apartados actuales están vacíos, actualizar automáticamente a la plantilla del medio
+            const allSectionsEmpty = (tab.sections || []).every(s => !(s.content || '').trim() && !s.rating);
+            if (allSectionsEmpty && prevCategory !== category) {
+                const preset = category === 'Videojuego' ? PRESET_SECTIONS_GAME : PRESET_SECTIONS_MEDIA;
+                tab.sections = createSectionsFromPreset(preset);
+                renderSections();
+            }
+
+            updateCategoryUI(category);
+            renderTabsBar();
+            renderBannerInfo();
+            performImmediateAutoSave();
+        }
+
+        function updateCompletionUI(isCompleted) {
+            const btnIncomplete = document.getElementById('btnIncomplete');
+            const btnCompleted = document.getElementById('btnCompleted');
+            const statusBadge = document.getElementById('completionStatusBadge');
+            const scopeTag = document.getElementById('reviewScopeTag');
+
+            if (isCompleted) {
+                if (btnCompleted) btnCompleted.className = 'flex items-center gap-3 p-3 rounded border border-steam-pos/60 bg-steam-posBg/30 text-left transition cursor-pointer shadow';
+                if (btnIncomplete) btnIncomplete.className = 'flex items-center gap-3 p-3 rounded border border-white/10 bg-[#101822]/70 hover:border-steam-warn/40 text-left transition opacity-75 cursor-pointer';
+                if (statusBadge) {
+                    statusBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded bg-steam-posBg/40 text-steam-pos border border-steam-pos/30 flex items-center gap-1.5';
+                    statusBadge.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Completado / Terminado';
+                }
+                if (scopeTag) {
+                    scopeTag.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-steam-posBg/40 text-steam-pos border border-steam-pos/30';
+                    scopeTag.textContent = 'RESEÑA FINAL COMPLETADA';
+                }
+            } else {
+                if (btnIncomplete) btnIncomplete.className = 'flex items-center gap-3 p-3 rounded border border-steam-warn/60 bg-steam-warn/15 text-left transition cursor-pointer shadow';
+                if (btnCompleted) btnCompleted.className = 'flex items-center gap-3 p-3 rounded border border-white/10 bg-[#101822]/70 hover:border-steam-pos/40 text-left transition opacity-75 cursor-pointer';
+                if (statusBadge) {
+                    statusBadge.className = 'text-xs font-semibold px-2.5 py-1 rounded bg-steam-warn/20 text-steam-warn border border-steam-warn/40 flex items-center gap-1.5';
+                    statusBadge.innerHTML = '<i data-lucide="hourglass" class="w-3.5 h-3.5"></i> En Progreso / Sin Terminar';
+                }
+                if (scopeTag) {
+                    scopeTag.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-steam-warn/20 text-steam-warn border border-steam-warn/30';
+                    scopeTag.textContent = 'IMPRESIONES HASTA EL MOMENTO';
+                }
+            }
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function setCompletion(isCompleted) {
+            const tab = getActiveTab();
+            tab.isCompleted = Boolean(isCompleted);
+            updateCompletionUI(tab.isCompleted);
+            renderTabsBar();
+            performImmediateAutoSave();
+        }
+
+        // ==========================================
+        // 10. BITÁCORA DE SESIONES
+        // ==========================================
+        function addSessionLog(event) {
+            if (event) event.preventDefault();
+            const tab = getActiveTab();
+
+            const progressEl = document.getElementById('sessionProgressTag');
+            const notesEl = document.getElementById('sessionNotesInput');
+            const progress = progressEl ? progressEl.value.trim() : '';
+            const notes = notesEl ? notesEl.value.trim() : '';
+
+            if (!notes && !progress) {
+                showToast('Escribe el avance o notas de la sesión antes de registrar.', 'warning');
+                return;
+            }
+
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) + ' ' +
+                            now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            tab.sessions.push({
+                id: 'ses_' + Date.now() + '_' + Math.random().toString(36).substring(2, 5),
+                number: tab.sessions.length + 1,
+                date: dateStr,
+                progress: progress || 'Avance registrado',
+                notes: notes || 'Sin notas detalladas.'
+            });
+
+            if (progressEl) progressEl.value = '';
+            if (notesEl) notesEl.value = '';
+
+            renderSessions();
+            renderBannerInfo();
+            performImmediateAutoSave();
+            showToast(`Sesión #${tab.sessions.length} guardada.`, 'success');
+        }
+
+        function deleteSessionLog(sessionId) {
+            const tab = getActiveTab();
+            tab.sessions = tab.sessions
+                .filter(s => s.id !== sessionId)
+                .map((s, idx) => ({ ...s, number: idx + 1 }));
+
+            renderSessions();
+            renderBannerInfo();
+            performImmediateAutoSave();
+        }
+
+        function convertSessionToPoint(sessionId, type) {
+            const tab = getActiveTab();
+            const ses = tab.sessions.find(s => s.id === sessionId);
+            if (!ses) return;
+
+            const pointObj = {
+                id: 'pt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 5),
+                text: `[Sesión #${ses.number}] ${ses.notes}`,
+                weight: 3
+            };
+
+            if (type === 'pos') {
+                tab.positives.push(pointObj);
+                showToast('Nota enviada a Puntos Positivos (3/5).', 'success');
+            } else {
+                tab.negatives.push(pointObj);
+                showToast('Nota enviada a Puntos Negativos (3/5).', 'warning');
+            }
+
+            renderPoints();
+            recalculateMetrics();
+            performImmediateAutoSave();
+        }
+
+        function toggleIncludeSessionsManual(checked) {
+            const tab = getActiveTab();
+            tab.includeSessionsInManual = Boolean(checked);
+            performImmediateAutoSave();
+        }
+
+        function renderSessions() {
+            const tab = getActiveTab();
+            const container = document.getElementById('sessionsListContainer');
+            const badge = document.getElementById('sessionsBadgeCount');
+            const nextLabel = document.getElementById('nextSessionNumberLabel');
+
+            const count = (tab.sessions || []).length;
+            if (badge) badge.textContent = `${count} ${count === 1 ? 'sesión' : 'sesiones'}`;
+            if (nextLabel) nextLabel.textContent = `Sesión #${count + 1}`;
+            if (!container) return;
+
+            if (count === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-4 px-3 rounded border border-dashed border-white/10 text-xs text-steam-muted">
+                        Aún no hay sesiones registradas en esta obra.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = tab.sessions.slice().reverse().map(ses => `
+                <div class="bg-[#101822]/90 border border-white/10 rounded-lg p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-steam-warn/20 text-steam-warn border border-steam-warn/30">
+                                Sesión #${ses.number}
+                            </span>
+                            <span class="text-xs font-semibold text-white">${escapeHtml(ses.progress)}</span>
+                            <span class="text-[10px] text-steam-muted">• ${escapeHtml(ses.date)}</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button type="button" onclick="convertSessionToPoint('${ses.id}', 'pos')"
+                                class="px-2 py-0.5 rounded bg-steam-posBg/40 hover:bg-steam-posBg text-steam-pos hover:text-white text-[10px] font-bold border border-steam-pos/30 transition cursor-pointer">
+                                + Positivo
+                            </button>
+                            <button type="button" onclick="convertSessionToPoint('${ses.id}', 'neg')"
+                                class="px-2 py-0.5 rounded bg-steam-negBg/40 hover:bg-steam-negBg text-steam-neg hover:text-white text-[10px] font-bold border border-steam-neg/30 transition cursor-pointer">
+                                + Negativo
+                            </button>
+                            <button type="button" onclick="deleteSessionLog('${ses.id}')" title="Eliminar sesión"
+                                class="p-1 rounded text-steam-muted hover:text-steam-neg transition cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-xs text-steam-text/90 leading-relaxed whitespace-pre-line">${escapeHtml(ses.notes)}</p>
+                </div>
+            `).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // ==========================================
+        // 11. PUNTOS POSITIVOS Y NEGATIVOS (1/5 - 5/5)
+        // ==========================================
+        function addPoint(event, type) {
+            if (event) event.preventDefault();
+            const tab = getActiveTab();
+
+            const inputEl = document.getElementById(type === 'pos' ? 'inputPosText' : 'inputNegText');
+            const weightEl = document.getElementById(type === 'pos' ? 'inputPosWeight' : 'inputNegWeight');
+
+            const text = inputEl ? inputEl.value.trim() : '';
+            const weight = weightEl ? parseInt(weightEl.value, 10) || 3 : 3;
+
+            if (!text) {
+                showToast('Escribe la descripción antes de agregar.', 'warning');
+                return;
+            }
+
+            const newItem = {
+                id: 'pt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 5),
+                text,
+                weight
+            };
+
+            if (type === 'pos') tab.positives.push(newItem);
+            else tab.negatives.push(newItem);
+
+            if (inputEl) inputEl.value = '';
+            renderPoints();
+            recalculateMetrics();
+            performImmediateAutoSave();
+        }
+
+        function updatePointText(type, id, value) {
+            const tab = getActiveTab();
+            const list = type === 'pos' ? tab.positives : tab.negatives;
+            const found = list.find(p => p.id === id);
+            if (found) {
+                found.text = value;
+                scheduleAutoSave();
+            }
+        }
+
+        function updatePointWeight(type, id, value) {
+            const tab = getActiveTab();
+            const list = type === 'pos' ? tab.positives : tab.negatives;
+            const found = list.find(p => p.id === id);
+            if (found) {
+                found.weight = parseInt(value, 10) || 3;
+                recalculateMetrics();
+                performImmediateAutoSave();
+            }
+        }
+
+        function deletePoint(type, id) {
+            const tab = getActiveTab();
+            if (type === 'pos') tab.positives = tab.positives.filter(p => p.id !== id);
+            else tab.negatives = tab.negatives.filter(p => p.id !== id);
+
+            renderPoints();
+            recalculateMetrics();
+            performImmediateAutoSave();
+        }
+
+        function renderPoints() {
+            const tab = getActiveTab();
+            const posList = document.getElementById('listPositive');
+            const negList = document.getElementById('listNegative');
+
+            if (posList) {
+                if ((tab.positives || []).length === 0) {
+                    posList.innerHTML = '<li class="text-xs text-steam-muted/70 italic py-2 px-3 bg-[#101822]/50 rounded border border-white/5">Sin puntos positivos registrados.</li>';
+                } else {
+                    posList.innerHTML = tab.positives.map(pt => `
+                        <li class="flex items-center justify-between gap-2 bg-[#101822] border border-steam-pos/25 rounded px-3 py-1.5">
+                            <span class="text-steam-pos font-bold shrink-0">+</span>
+                            <input type="text" value="${escapeHtml(pt.text)}" oninput="updatePointText('pos', '${pt.id}', this.value)"
+                                class="flex-1 bg-transparent border-b border-transparent focus:border-steam-pos text-steam-text focus:text-white focus:outline-none py-0.5 text-xs sm:text-sm">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <select onchange="updatePointWeight('pos', '${pt.id}', this.value)"
+                                    class="bg-steam-posBg/40 border border-steam-pos/40 rounded px-2 py-0.5 text-[11px] font-bold text-steam-pos focus:outline-none cursor-pointer">
+                                    ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${Number(pt.weight) === w ? 'selected' : ''}>${w}/5</option>`).join('')}
+                                </select>
+                                <button type="button" onclick="deletePoint('pos', '${pt.id}')" class="text-steam-muted hover:text-steam-neg p-1 transition cursor-pointer">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </li>
+                    `).join('');
+                }
+            }
+
+            if (negList) {
+                if ((tab.negatives || []).length === 0) {
+                    negList.innerHTML = '<li class="text-xs text-steam-muted/70 italic py-2 px-3 bg-[#101822]/50 rounded border border-white/5">Sin puntos negativos registrados.</li>';
+                } else {
+                    negList.innerHTML = tab.negatives.map(pt => `
+                        <li class="flex items-center justify-between gap-2 bg-[#101822] border border-steam-neg/25 rounded px-3 py-1.5">
+                            <span class="text-steam-neg font-bold shrink-0">-</span>
+                            <input type="text" value="${escapeHtml(pt.text)}" oninput="updatePointText('neg', '${pt.id}', this.value)"
+                                class="flex-1 bg-transparent border-b border-transparent focus:border-steam-neg text-steam-text focus:text-white focus:outline-none py-0.5 text-xs sm:text-sm">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <select onchange="updatePointWeight('neg', '${pt.id}', this.value)"
+                                    class="bg-steam-negBg/40 border border-steam-neg/40 rounded px-2 py-0.5 text-[11px] font-bold text-steam-neg focus:outline-none cursor-pointer">
+                                    ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${Number(pt.weight) === w ? 'selected' : ''}>${w}/5</option>`).join('')}
+                                </select>
+                                <button type="button" onclick="deletePoint('neg', '${pt.id}')" class="text-steam-muted hover:text-steam-neg p-1 transition cursor-pointer">
+                                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </li>
+                    `).join('');
+                }
+            }
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // ==========================================
+        // 12. APARTADOS DE ANÁLISIS DETALLADO
+        // ==========================================
+        function applySectionPreset(type) {
+            const tab = getActiveTab();
+            const preset = type === 'media' ? PRESET_SECTIONS_MEDIA : PRESET_SECTIONS_GAME;
+            tab.sections = createSectionsFromPreset(preset);
+            renderSections();
+            performImmediateAutoSave();
+            showToast(`Plantilla de ${type === 'media' ? 'Cine/Series' : 'Videojuegos'} cargada.`, 'info');
+        }
+
+        function addCustomSection(event) {
+            if (event) event.preventDefault();
+            const tab = getActiveTab();
+            const iconEl = document.getElementById('newSectionIcon');
+            const titleEl = document.getElementById('newSectionTitle');
+
+            const icon = iconEl ? iconEl.value : '🎮';
+            const title = titleEl ? titleEl.value.trim() : '';
+
+            if (!title) {
+                showToast('Escribe un nombre para el nuevo apartado.', 'warning');
+                return;
+            }
+
+            tab.sections.push({
+                id: 'sec_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+                icon,
+                title,
+                rating: '',
+                content: ''
+            });
+
+            if (titleEl) titleEl.value = '';
+            renderSections();
+            performImmediateAutoSave();
+            showToast(`Apartado "${title}" agregado.`, 'success');
+        }
+
+        function updateSectionTitle(id, value) {
+            const sec = getActiveTab().sections.find(s => s.id === id);
+            if (sec) {
+                sec.title = value;
+                scheduleAutoSave();
+            }
+        }
+
+        function updateSectionRating(id, value) {
+            const sec = getActiveTab().sections.find(s => s.id === id);
+            if (sec) {
+                sec.rating = value;
+                performImmediateAutoSave();
+            }
+        }
+
+        function updateSectionContent(id, value) {
+            const sec = getActiveTab().sections.find(s => s.id === id);
+            if (sec) {
+                sec.content = value;
+                scheduleAutoSave();
+            }
+        }
+
+        function moveSection(id, direction) {
+            const tab = getActiveTab();
+            const idx = tab.sections.findIndex(s => s.id === id);
+            if (idx === -1) return;
+            const target = idx + direction;
+            if (target < 0 || target >= tab.sections.length) return;
+
+            const temp = tab.sections[idx];
+            tab.sections[idx] = tab.sections[target];
+            tab.sections[target] = temp;
+
+            renderSections();
+            performImmediateAutoSave();
+        }
+
+        function deleteSection(id) {
+            const tab = getActiveTab();
+            tab.sections = tab.sections.filter(s => s.id !== id);
+            renderSections();
+            performImmediateAutoSave();
+        }
+
+        function renderSections() {
+            const tab = getActiveTab();
+            const container = document.getElementById('sectionsContainer');
+            if (!container) return;
+
+            if ((tab.sections || []).length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-4 px-3 rounded border border-dashed border-white/10 text-xs text-steam-muted">
+                        Sin apartados. Crea uno arriba o usa las plantillas rápidas.
+                    </div>
+                `;
+                return;
+            }
+
+            const ratings = ['', '5', '4', '3', '2', '1'];
+
+            container.innerHTML = tab.sections.map((sec, index) => `
+                <div class="bg-[#101822]/90 border border-white/10 hover:border-steam-blue/30 rounded-lg p-3.5 transition">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2 flex-1 min-w-[170px]">
+                            <span class="text-base select-none">${escapeHtml(sec.icon)}</span>
+                            <input type="text" value="${escapeHtml(sec.title)}"
+                                oninput="updateSectionTitle('${sec.id}', this.value)"
+                                class="bg-transparent border-b border-transparent focus:border-steam-blue text-xs sm:text-sm font-bold text-white focus:outline-none px-1 py-0.5 w-full">
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <select onchange="updateSectionRating('${sec.id}', this.value)" aria-label="Nota opcional del apartado"
+                                class="bg-steam-card border border-steam-cardLight rounded px-2 py-1 text-[11px] font-semibold text-steam-blue focus:outline-none cursor-pointer">
+                                ${ratings.map(r => `<option value="${r}" ${String(sec.rating) === r ? 'selected' : ''}>${r ? r + '/5' : 'Nota: --'}</option>`).join('')}
+                            </select>
+
+                            <button type="button" onclick="moveSection('${sec.id}', -1)" ${index === 0 ? 'disabled' : ''} title="Subir"
+                                class="p-1 rounded bg-steam-card hover:bg-steam-cardLight text-steam-muted hover:text-white disabled:opacity-30 cursor-pointer">
+                                <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" onclick="moveSection('${sec.id}', 1)" ${index === tab.sections.length - 1 ? 'disabled' : ''} title="Bajar"
+                                class="p-1 rounded bg-steam-card hover:bg-steam-cardLight text-steam-muted hover:text-white disabled:opacity-30 cursor-pointer">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" onclick="deleteSection('${sec.id}')" title="Eliminar apartado"
+                                class="p-1 rounded bg-steam-card hover:bg-steam-negBg text-steam-muted hover:text-white cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <textarea rows="2" oninput="updateSectionContent('${sec.id}', this.value)"
+                        placeholder="Escribe tu análisis sobre ${escapeHtml(sec.title)}..."
+                        class="w-full bg-steam-card/80 border border-white/5 focus:border-steam-blue rounded px-3 py-2 text-xs sm:text-sm text-steam-text placeholder-steam-muted/40 focus:outline-none resize-y leading-relaxed">${escapeHtml(sec.content)}</textarea>
+                </div>
+            `).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // ==========================================
+        // 13. MOTOR DE PUNTUACIÓN ESTILO STEAM
+        // ==========================================
+        function calculateMetricsForTab(tab) {
+            const positives = tab.positives || [];
+            const negatives = tab.negatives || [];
+
+            const posSum = positives.reduce((acc, item) => acc + (Number(item.weight) || 0), 0);
+            const negSum = negatives.reduce((acc, item) => acc + (Number(item.weight) || 0), 0);
+            const totalWeight = posSum + negSum;
+
+            const hasCritical5 = negatives.some(item => Number(item.weight) === 5);
+            const severe4PlusCount = negatives.filter(item => Number(item.weight) >= 4).length;
+
+            if (totalWeight === 0) {
+                return {
+                    posSum: 0,
+                    negSum: 0,
+                    totalWeight: 0,
+                    posPercent: 0,
+                    negPercent: 0,
+                    score10: null,
+                    steamLabel: 'Sin datos suficientes',
+                    labelColor: 'text-steam-muted',
+                    hasCritical5: false,
+                    severe4PlusCount: 0
+                };
+            }
+
+            const posPercent = Math.round((posSum / totalWeight) * 100);
+            const negPercent = 100 - posPercent;
+
+            let rawScore = (posSum / totalWeight) * 10;
+            if (hasCritical5) {
+                rawScore = Math.max(1.0, rawScore - 1.2);
+            } else if (severe4PlusCount > 0) {
+                rawScore = Math.max(1.0, rawScore - 0.3 * severe4PlusCount);
+            }
+            const score10 = Number(rawScore.toFixed(1));
+
+            let steamLabel = 'Variados';
+            let labelColor = 'text-steam-warn';
+
+            if (posPercent >= 90 && !hasCritical5) {
+                steamLabel = 'Extremadamente positivos';
+                labelColor = 'text-steam-blue';
+            } else if (posPercent >= 80) {
+                steamLabel = 'Muy positivos';
+                labelColor = 'text-steam-blue';
+            } else if (posPercent >= 70) {
+                steamLabel = 'Mayormente positivos';
+                labelColor = 'text-steam-pos';
+            } else if (posPercent >= 45) {
+                steamLabel = 'Variados';
+                labelColor = 'text-steam-warn';
+            } else if (posPercent >= 25) {
+                steamLabel = 'Mayormente negativos';
+                labelColor = 'text-steam-neg';
+            } else {
+                steamLabel = 'Extremadamente negativos';
+                labelColor = 'text-steam-neg';
+            }
+
+            return {
+                posSum,
+                negSum,
+                totalWeight,
+                posPercent,
+                negPercent,
+                score10,
+                steamLabel,
+                labelColor,
+                hasCritical5,
+                severe4PlusCount
+            };
+        }
+
+        function recalculateMetrics() {
+            const tab = getActiveTab();
+            const m = calculateMetricsForTab(tab);
+
+            const posBadge = document.getElementById('posTotalBadge');
+            const negBadge = document.getElementById('negTotalBadge');
+            const scoreLabel = document.getElementById('steamScoreLabel');
+            const finalScore = document.getElementById('finalScoreNum');
+            const posPctText = document.getElementById('posPercentText');
+            const negPctText = document.getElementById('negPercentText');
+            const totalWeightEl = document.getElementById('totalWeightText');
+            const barPos = document.getElementById('barPositive');
+            const barNeg = document.getElementById('barNegative');
+            const posDetail = document.getElementById('posSumDetail');
+            const negDetail = document.getElementById('negSumDetail');
+            const severeAlert = document.getElementById('severeAlert');
+            const severeAlertTitle = document.getElementById('severeAlertTitle');
+            const severeAlertBody = document.getElementById('severeAlertBody');
+
+            if (posBadge) posBadge.textContent = `${m.posSum} pts`;
+            if (negBadge) negBadge.textContent = `${m.negSum} pts`;
+
+            if (scoreLabel) {
+                scoreLabel.textContent = m.steamLabel;
+                scoreLabel.className = `text-sm font-extrabold ${m.labelColor}`;
+            }
+
+            if (finalScore) {
+                finalScore.textContent = m.score10 !== null ? m.score10.toFixed(1) : '--';
+            }
+
+            if (posPctText) posPctText.textContent = `${m.posPercent}%`;
+            if (negPctText) negPctText.textContent = `${m.negPercent}%`;
+            if (totalWeightEl) totalWeightEl.textContent = m.totalWeight;
+
+            if (barPos && barNeg) {
+                if (m.totalWeight === 0) {
+                    barPos.style.width = '50%';
+                    barNeg.style.width = '50%';
+                } else {
+                    barPos.style.width = `${m.posPercent}%`;
+                    barNeg.style.width = `${m.negPercent}%`;
+                }
+            }
+
+            if (posDetail) posDetail.textContent = `S+: ${m.posSum} pts (${tab.positives.length} items)`;
+            if (negDetail) negDetail.textContent = `S-: ${m.negSum} pts (${tab.negatives.length} items)`;
+
+            if (severeAlert) {
+                if (m.severe4PlusCount > 0) {
+                    severeAlert.classList.remove('hidden');
+                    if (severeAlertTitle) {
+                        severeAlertTitle.textContent = m.hasCritical5
+                            ? '¡Fallo Crítico 5/5 Detectado!'
+                            : `¡${m.severe4PlusCount} Fallo(s) Grave(s) 4/5 Detectado(s)!`;
+                    }
+                    if (severeAlertBody) {
+                        severeAlertBody.textContent = m.hasCritical5
+                            ? 'Existe un fallo de gravedad máxima (5/5) que penaliza directamente la nota.'
+                            : 'Los fallos graves (4/5) afectan significativamente la experiencia y reducen el puntaje.';
+                    }
+                } else {
+                    severeAlert.classList.add('hidden');
+                }
+            }
+        }
+
+        // ==========================================
+        // 14. GENERADOR DE OPINIÓN EN 3 MODOS (MANUAL, IA, HÍBRIDO)
+        // ==========================================
+        function updateGenerationModeUI(mode) {
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                const selected = btn.getAttribute('data-mode') === mode;
+                btn.className = selected
+                    ? 'mode-btn py-2 px-2 rounded text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition bg-steam-cardLight text-white shadow cursor-pointer'
+                    : 'mode-btn py-2 px-2 rounded text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition text-steam-muted hover:text-white cursor-pointer';
+            });
+
+            const descEl = document.getElementById('modeDescription');
+            const btnLabel = document.getElementById('btnGenerateLabel');
+
+            if (mode === 'manual') {
+                if (descEl) descEl.innerHTML = '<strong class="text-white">Solo Manual:</strong> Compila directamente tus apartados detallados y puntuación sin intervención de IA.';
+                if (btnLabel) btnLabel.textContent = 'Compilar Análisis Manual';
+            } else if (mode === 'hybrid') {
+                if (descEl) descEl.innerHTML = '<strong class="text-steam-blue">Híbrido (Tú + IA):</strong> Conserva tus apartados escritos íntegros y añade al final un veredicto ejecutivo generado por IA.';
+                if (btnLabel) btnLabel.textContent = 'Compilar Manual + Veredicto IA';
+            } else {
+                if (descEl) descEl.innerHTML = '<strong class="text-steam-blue">IA Completa:</strong> Gemini analiza tus pesos positivos/negativos (1/5–5/5), apartados personalizados, bitácora y estado de avance.';
+                if (btnLabel) btnLabel.textContent = 'Generar Opinión con IA';
+            }
+        }
+
+        function setGenerationMode(mode) {
+            const tab = getActiveTab();
+            tab.generationMode = mode;
+            updateGenerationModeUI(mode);
+            performImmediateAutoSave();
+        }
+
+        function compileManualSections(tab) {
+            const filled = (tab.sections || []).filter(s => (s.content || '').trim().length > 0 || s.rating);
+            const blocks = [];
+
+            filled.forEach(sec => {
+                const ratingStr = sec.rating ? ` [${sec.rating}/5]` : '';
+                const body = (sec.content || '').trim() || 'Sin comentarios adicionales.';
+                blocks.push(`${sec.icon} ${sec.title.toUpperCase()}${ratingStr}:\n${body}`);
+            });
+
+            if (tab.includeSessionsInManual && (tab.sessions || []).length > 0) {
+                blocks.push('📓 BITÁCORA DE SESIONES:\n' + tab.sessions.map(s =>
+                    `• Sesión #${s.number} (${s.progress}): ${s.notes}`
+                ).join('\n'));
+            }
+
+            return blocks.join('\n\n');
+        }
+
+        function buildOfflineSmartOpinion(tab, metrics) {
+            const title = (tab.title || 'esta obra').trim();
+            const typeWord = tab.category === 'Videojuego' ? 'videojuego' : (tab.category === 'Película' ? 'película' : 'serie');
+            const scopeHeader = tab.isCompleted
+                ? `[RESEÑA FINAL COMPLETADA] Tras completar ${title}, el balance ponderado en Ckriecs Studio Analysis marca "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).`
+                : `[IMPRESIONES HASTA EL MOMENTO] Con ${tab.sessions.length || 1} sesiones registradas y la obra aún sin terminar, ${title} mantiene una tendencia "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).`;
+
+            const topPos = [...(tab.positives || [])].sort((a, b) => b.weight - a.weight).slice(0, 2);
+            const topNeg = [...(tab.negatives || [])].sort((a, b) => b.weight - a.weight).slice(0, 2);
+
+            const posStr = topPos.length > 0
+                ? `Entre sus puntos más fuertes destacan ${topPos.map(p => `"${p.text}" (${p.weight}/5)`).join(' y ')}.`
+                : '';
+            const negStr = topNeg.length > 0
+                ? `En el apartado negativo se ve afectado por ${topNeg.map(n => `"${n.text}" (${n.weight}/5)`).join(' y ')}.`
+                : '';
+
+            let verdict = '';
+            if (metrics.hasCritical5) {
+                verdict = `Debido a fallos críticos de gravedad 5/5, este ${typeWord} deja bastante que desear en su estado actual y conviene esperar mejoras antes de recomendarlo.`;
+            } else if (metrics.posPercent >= 75) {
+                verdict = `En conclusión, es una propuesta muy sólida y recomendable dentro de su género.`;
+            } else if (metrics.posPercent >= 50) {
+                verdict = `En conclusión, es un ${typeWord} aceptable pero irregular: tiene virtudes claras, aunque sus fallos frenan la experiencia.`;
+            } else {
+                verdict = `En conclusión, el peso de los problemas supera sus aciertos y deja que desear.`;
+            }
+
+            return `${scopeHeader} ${posStr}\n\n${negStr} ${verdict}`.trim();
+        }
+
+        async function executeReviewGeneration() {
+            syncCurrentDOMToTab();
+            const tab = getActiveTab();
+            const metrics = calculateMetricsForTab(tab);
+            const verdictBox = document.getElementById('aiVerdictText');
+            const loadingBox = document.getElementById('aiLoading');
+            const btnGenerate = document.getElementById('btnGenerateAction');
+
+            const scopeBanner = tab.isCompleted
+                ? '=== RESEÑA FINAL COMPLETADA ===\n\n'
+                : '=== IMPRESIONES HASTA EL MOMENTO (EN PROGRESO) ===\n\n';
+
+            if (tab.generationMode === 'manual') {
+                const manualText = compileManualSections(tab);
+                if (!manualText) {
+                    showToast('Escribe contenido o nota en al menos un apartado detallado.', 'warning');
+                    return;
+                }
+                verdictBox.value = scopeBanner + manualText;
+                tab.verdictText = verdictBox.value;
+                updateWordCount();
+                performImmediateAutoSave();
+                showToast('Análisis manual compilado.', 'success');
+                return;
+            }
+
+            if (metrics.totalWeight === 0 && (tab.sections || []).every(s => !(s.content || '').trim())) {
+                showToast('Agrega puntos +/- o notas en los apartados antes de generar.', 'warning');
+                return;
+            }
+
+            if (loadingBox) loadingBox.classList.remove('hidden');
+            if (btnGenerate) btnGenerate.disabled = true;
+
+            const promptText = `
+Eres el analista principal de "Ckriecs Studio Analysis" (CK Studio Analysis).
+Redacta una crítica en español de máximo 2 párrafos bien estructurados, directa y objetiva (sin viñetas, solo prosa fluida).
+DATOS DE LA OBRA:
+- Título: ${tab.title || 'Obra sin título'}
+- Categoría: ${tab.category}
+- Estado: ${tab.isCompleted ? 'RESEÑA FINAL COMPLETADA (obra terminada al 100%)' : 'IMPRESIONES HASTA EL MOMENTO (obra aún en progreso/sin terminar; acláralo en el texto)'}
+- Progreso: ${tab.duration || 'No especificado'}
+- Puntuación Steam Ponderada: ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin puntos'} (${metrics.posPercent}% positivo vs ${metrics.negPercent}% negativo - ${metrics.steamLabel})
+
+APARTADOS DETALLADOS DEL USUARIO:
+${(tab.sections || []).filter(s => (s.content || '').trim() || s.rating).map(s => `- ${s.title}${s.rating ? ' (' + s.rating + '/5)' : ''}: ${s.content}`).join('\n') || 'Ninguno'}
+
+PUNTOS POSITIVOS (1/5 a 5/5):
+${(tab.positives || []).map(p => `- [${p.weight}/5] ${p.text}`).join('\n') || 'Ninguno'}
+
+PUNTOS NEGATIVOS (1/5 a 5/5):
+${(tab.negatives || []).map(n => `- [${n.weight}/5] ${n.text}`).join('\n') || 'Ninguno'}
+
+SESIONES REGISTRADAS:
+${(tab.sessions || []).map(s => `- Sesión #${s.number} (${s.progress}): ${s.notes}`).join('\n') || 'Ninguna'}
+
+Concluye claramente si la obra vale la pena o deja que desear según el peso real de lo positivo frente a lo negativo.
+            `.trim();
+
+            let generatedText = '';
+
+            try {
+                const apiKey = '';
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                let response = null;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: promptText }] }]
+                        })
+                    });
+                    if (response.ok) break;
+                    await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+                }
+
+                if (!response || !response.ok) throw new Error('API no disponible');
+                const data = await response.json();
+                generatedText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+                if (!generatedText) throw new Error('Respuesta vacía');
+            } catch {
+                generatedText = buildOfflineSmartOpinion(tab, metrics);
+            } finally {
+                if (loadingBox) loadingBox.classList.add('hidden');
+                if (btnGenerate) btnGenerate.disabled = false;
+            }
+
+            if (tab.generationMode === 'hybrid') {
+                const manualPart = compileManualSections(tab);
+                verdictBox.value = scopeBanner + (manualPart ? manualPart + '\n\n' : '') +
+                    '🤖 VEREDICTO EJECUTIVO IA (CK STUDIO ANALYSIS):\n' + generatedText;
+            } else {
+                verdictBox.value = scopeBanner + generatedText;
+            }
+
+            tab.verdictText = verdictBox.value;
+            updateWordCount();
+            performImmediateAutoSave();
+            showToast('Opinión generada correctamente.', 'success');
+        }
+
+        function updateWordCount() {
+            const verdictBox = document.getElementById('aiVerdictText');
+            const counter = document.getElementById('wordCount');
+            if (!verdictBox || !counter) return;
+
+            const text = verdictBox.value.trim();
+            const words = text ? text.split(/\s+/).length : 0;
+            counter.textContent = `${words} ${words === 1 ? 'palabra' : 'palabras'}`;
+        }
+
+        // ==========================================
+        // 15. GUARDAR Y CONTINUAR DESPUÉS / FINALIZAR RESEÑA
+        // ==========================================
+        function saveTabToDatabaseExplicitly(tab, markAsCompleted) {
+            const metrics = calculateMetricsForTab(tab);
+            const record = {
+                ...JSON.parse(JSON.stringify(tab)),
+                isCompleted: Boolean(markAsCompleted),
+                title: (tab.title || '').trim() || `${tab.category} sin título`,
+                score10: metrics.score10,
+                steamLabel: metrics.steamLabel,
+                posPercent: metrics.posPercent,
+                negPercent: metrics.negPercent,
+                updatedAt: new Date().toISOString()
+            };
+
+            const db = getReviewsDatabase();
+            const existingIdx = db.findIndex(item => item.id === record.id);
+            if (existingIdx >= 0) {
+                db[existingIdx] = record;
+            } else {
+                db.unshift(record);
+            }
+            setReviewsDatabase(db);
+            return record;
+        }
+
+        function saveAndContinueLater() {
+            syncCurrentDOMToTab();
+            const tab = getActiveTab();
+            const savedRecord = saveTabToDatabaseExplicitly(tab, false);
+            lastArchivedId = savedRecord.id;
+
+            // Reemplazar pestaña actual por plantilla limpia
+            workspace.tabs[workspace.activeTabIndex] = createBlankReviewObject(tab.category || 'Videojuego');
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+
+            openArchiveConfirmationModal(savedRecord, false);
+        }
+
+        function finalizeReview() {
+            syncCurrentDOMToTab();
+            const tab = getActiveTab();
+            const savedRecord = saveTabToDatabaseExplicitly(tab, true);
+            lastArchivedId = savedRecord.id;
+
+            // Reemplazar pestaña actual por plantilla limpia
+            workspace.tabs[workspace.activeTabIndex] = createBlankReviewObject(tab.category || 'Videojuego');
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+
+            openArchiveConfirmationModal(savedRecord, true);
+        }
+
+        function openArchiveConfirmationModal(record, isFinal) {
+            const modal = document.getElementById('archiveConfirmationModal');
+            const iconBox = document.getElementById('archiveModalIconBox');
+            const titleEl = document.getElementById('archiveModalTitle');
+            const msgEl = document.getElementById('archiveModalStatusMsg');
+            const workNameEl = document.getElementById('archiveModalWorkName');
+            const scoreEl = document.getElementById('archiveModalScore');
+
+            if (!modal) return;
+
+            if (isFinal) {
+                if (iconBox) {
+                    iconBox.className = 'w-11 h-11 rounded-xl bg-steam-posBg/40 border border-steam-pos flex items-center justify-center shrink-0';
+                    iconBox.innerHTML = '<i data-lucide="trophy" class="w-6 h-6 text-steam-pos"></i>';
+                }
+                if (titleEl) titleEl.textContent = '¡Reseña finalizada y enviada al Historial!';
+                if (msgEl) {
+                    msgEl.innerHTML = `La obra <strong class="text-white">"${escapeHtml(record.title)}"</strong> se marcó como completada y quedó archivada en tu <strong class="text-steam-pos">Historial</strong>.`;
+                }
+            } else {
+                if (iconBox) {
+                    iconBox.className = 'w-11 h-11 rounded-xl bg-steam-warn/20 border border-steam-warn flex items-center justify-center shrink-0';
+                    iconBox.innerHTML = '<i data-lucide="bookmark-check" class="w-6 h-6 text-steam-warn"></i>';
+                }
+                if (titleEl) titleEl.textContent = '¡Se guardó en progreso para continuar después!';
+                let phrase = `Aún continúas jugando <strong class="text-white">"${escapeHtml(record.title)}"</strong>.`;
+                if (record.category === 'Serie') phrase = `Aún continúas viendo la serie <strong class="text-white">"${escapeHtml(record.title)}"</strong>.`;
+                if (record.category === 'Película') phrase = `Aún continúas viendo la película <strong class="text-white">"${escapeHtml(record.title)}"</strong>.`;
+                if (msgEl) {
+                    msgEl.innerHTML = `${phrase} Tu avance se guardó en <strong class="text-steam-warn">En Progreso</strong>.`;
+                }
+            }
+
+            if (workNameEl) workNameEl.textContent = `${record.title} (${record.category})`;
+            if (scoreEl) {
+                scoreEl.textContent = record.score10 !== null && record.score10 !== undefined
+                    ? `${Number(record.score10).toFixed(1)} / 10 (${record.steamLabel})`
+                    : 'Sin puntaje aún';
+            }
+
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeArchiveConfirmationModal() {
+            const modal = document.getElementById('archiveConfirmationModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function viewArchivedFromConfirmation() {
+            closeArchiveConfirmationModal();
+            const db = getReviewsDatabase();
+            const found = db.find(r => r.id === lastArchivedId);
+            toggleHistoryDrawer(found && found.isCompleted ? 'completed' : 'in_progress');
+        }
+
+        // ==========================================
+        // 16. COPIADO EN 1 CLIC (TEXTO LIMPIO / BBCODE)
+        // ==========================================
+        function copyToClipboard(text) {
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            temp.style.position = 'fixed';
+            temp.style.left = '-9999px';
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+        }
+
+        function buildFormattedTextForWork(workObj, format) {
+            const m = calculateMetricsForTab(workObj);
+            const title = (workObj.title || 'Análisis sin título').trim();
+            const scopeText = workObj.isCompleted
+                ? 'RESEÑA FINAL COMPLETADA'
+                : `IMPRESIONES HASTA EL MOMENTO (${(workObj.sessions || []).length} sesiones · En progreso)`;
+
+            const scoreStr = m.score10 !== null
+                ? `${m.score10.toFixed(1)}/10 — ${m.steamLabel} (${m.posPercent}% Positivo | ${m.negPercent}% Negativo)`
+                : 'Sin puntuación calculada';
+
+            let out = '';
+
+            if (format === 'bbcode') {
+                out += `[h1]${title} (${workObj.category})[/h1]\n`;
+                if (workObj.platform || workObj.genre) {
+                    out += `[i]${[workObj.platform, workObj.genre].filter(Boolean).join(' · ')}[/i]\n`;
+                }
+                out += `[b]Estado:[/b] ${scopeText}\n`;
+                if (workObj.duration) out += `[b]Progreso / Duración:[/b] ${workObj.duration}\n`;
+                out += `[b]Veredicto CK Studio Analysis:[/b] [u]${scoreStr}[/u]\n\n`;
+
+                if ((workObj.verdictText || '').trim()) {
+                    out += `[h2]Análisis y Veredicto[/h2]\n${workObj.verdictText.trim()}\n\n`;
+                }
+
+                if ((workObj.positives || []).length > 0) {
+                    out += `[h3]✔ Puntos Positivos (+${m.posSum} pts)[/h3]\n[list]\n`;
+                    workObj.positives.forEach(p => {
+                        out += `[*] [b][${p.weight}/5][/b] ${p.text}\n`;
+                    });
+                    out += `[/list]\n\n`;
+                }
+
+                if ((workObj.negatives || []).length > 0) {
+                    out += `[h3]✘ Puntos Negativos (-${m.negSum} pts)[/h3]\n[list]\n`;
+                    workObj.negatives.forEach(n => {
+                        out += `[*] [b][${n.weight}/5][/b] ${n.text}\n`;
+                    });
+                    out += `[/list]\n\n`;
+                }
+
+                out += `[i]Analizado con Ckriecs Studio Analysis (CK Studio Analysis)[/i]`;
+            } else {
+                out += `============================================\n`;
+                out += `${title.toUpperCase()} (${workObj.category})\n`;
+                if (workObj.platform || workObj.genre) {
+                    out += `${[workObj.platform, workObj.genre].filter(Boolean).join(' · ')}\n`;
+                }
+                out += `Estado: ${scopeText}\n`;
+                if (workObj.duration) out += `Progreso: ${workObj.duration}\n`;
+                out += `PUNTAJE FINAL: ${scoreStr}\n`;
+                out += `============================================\n\n`;
+
+                if ((workObj.verdictText || '').trim()) {
+                    out += `${workObj.verdictText.trim()}\n\n`;
+                }
+
+                if ((workObj.positives || []).length > 0) {
+                    out += `PUNTOS POSITIVOS (+${m.posSum} pts):\n`;
+                    workObj.positives.forEach(p => {
+                        out += `  + [${p.weight}/5] ${p.text}\n`;
+                    });
+                    out += `\n`;
+                }
+
+                if ((workObj.negatives || []).length > 0) {
+                    out += `PUNTOS NEGATIVOS (-${m.negSum} pts):\n`;
+                    workObj.negatives.forEach(n => {
+                        out += `  - [${n.weight}/5] ${n.text}\n`;
+                    });
+                    out += `\n`;
+                }
+
+                out += `— Ckriecs Studio Analysis (CK Studio Analysis)`;
+            }
+
+            return out.trim();
+        }
+
+        function copyFormattedReview(format) {
+            syncCurrentDOMToTab();
+            const tab = getActiveTab();
+            const text = buildFormattedTextForWork(tab, format);
+            copyToClipboard(text);
+            showToast(
+                format === 'bbcode'
+                    ? '¡Reseña copiada en BBCode Steam!'
+                    : '¡Reseña copiada en Texto Limpio!',
+                'success'
+            );
+        }
+
+        // ==========================================
+        // 17. DRAWER DE MIS OBRAS / HISTORIAL
+        // ==========================================
+        function updateAllStatsAndBadges() {
+            const db = getReviewsDatabase();
+            const inProgressCount = db.filter(r => !r.isCompleted).length;
+            const completedCount = db.filter(r => r.isCompleted).length;
+            const lastBackup = localStorage.getItem(STORAGE_KEYS.LAST_BACKUP) || 'Sin respaldo aún';
+
+            const setTxt = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+
+            setTxt('historyBadge', db.length);
+            setTxt('inProgressQuickCount', inProgressCount);
+            setTxt('completedQuickCount', completedCount);
+            setTxt('tabInProgressCount', inProgressCount);
+            setTxt('tabCompletedCount', completedCount);
+
+            setTxt('statTotalSaved', db.length);
+            setTxt('statOpenTabs', workspace.tabs.length);
+            setTxt('statLastBackup', lastBackup);
+
+            setTxt('modalStatTotalSaved', db.length);
+            setTxt('modalStatOpenTabs', workspace.tabs.length);
+            setTxt('modalStatLastBackup', lastBackup);
+        }
+
+        function toggleHistoryDrawer(forceTab) {
+            const drawer = document.getElementById('historyDrawer');
+            const overlay = document.getElementById('historyOverlay');
+            if (!drawer || !overlay) return;
+
+            const isClosed = drawer.classList.contains('translate-x-full');
+            if (isClosed) {
+                if (forceTab) switchDrawerTab(forceTab);
+                else renderHistoryList();
+                overlay.classList.remove('hidden');
+                drawer.classList.remove('translate-x-full');
+            } else {
+                overlay.classList.add('hidden');
+                drawer.classList.add('translate-x-full');
+            }
+        }
+
+        function switchDrawerTab(tabName) {
+            activeDrawerTab = tabName;
+            const btnInProg = document.getElementById('tabDrawerInProgress');
+            const btnComp = document.getElementById('tabDrawerCompleted');
+
+            if (btnInProg && btnComp) {
+                if (tabName === 'in_progress') {
+                    btnInProg.className = 'py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-warn/20 text-steam-warn border border-steam-warn/40 transition cursor-pointer';
+                    btnComp.className = 'py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-card text-steam-muted border border-white/10 hover:text-white transition cursor-pointer';
+                } else {
+                    btnInProg.className = 'py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-card text-steam-muted border border-white/10 hover:text-white transition cursor-pointer';
+                    btnComp.className = 'py-2 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 bg-steam-posBg/30 text-steam-pos border border-steam-pos/40 transition cursor-pointer';
+                }
+            }
+            renderHistoryList();
+        }
+
+        function setDrawerCategoryFilter(filter) {
+            drawerCategoryFilter = filter;
+            document.querySelectorAll('.drawer-filter-btn').forEach(btn => {
+                const active = btn.getAttribute('data-filter') === filter;
+                btn.className = active
+                    ? 'drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-steam-cardLight text-white cursor-pointer'
+                    : 'drawer-filter-btn flex-1 py-1 rounded text-[11px] font-bold bg-[#101822] text-steam-muted hover:text-white cursor-pointer';
+            });
+            renderHistoryList();
+        }
+
+        function renderHistoryList() {
+            const listEl = document.getElementById('historyList');
+            const searchEl = document.getElementById('drawerSearchInput');
+            if (!listEl) return;
+
+            const query = searchEl ? searchEl.value.trim().toLowerCase() : '';
+            const db = getReviewsDatabase();
+
+            const filtered = db.filter(item => {
+                const matchesStatus = activeDrawerTab === 'in_progress' ? !item.isCompleted : Boolean(item.isCompleted);
+                if (!matchesStatus) return false;
+                if (drawerCategoryFilter !== 'ALL' && item.category !== drawerCategoryFilter) return false;
+                if (!query) return true;
+                const hay = `${item.title || ''} ${item.platform || ''} ${item.genre || ''}`.toLowerCase();
+                return hay.includes(query);
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-10 px-4 border border-dashed border-white/10 rounded-lg text-xs text-steam-muted space-y-1.5">
+                        <p>${activeDrawerTab === 'in_progress' ? 'No hay obras en progreso con este filtro.' : 'No hay reseñas terminadas con este filtro.'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(item => {
+                const emoji = getCategoryEmoji(item.category);
+                const m = calculateMetricsForTab(item);
+                const scoreStr = m.score10 !== null ? m.score10.toFixed(1) : '--';
+                const sessionsCount = (item.sessions || []).length;
+
+                return `
+                    <div class="bg-steam-card border border-white/10 hover:border-steam-blue/40 rounded-lg p-3.5 space-y-2.5 transition">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span>${emoji}</span>
+                                    <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-steam-cardLight text-steam-blue">${escapeHtml(item.category)}</span>
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${item.isCompleted ? 'bg-steam-posBg/40 text-steam-pos' : 'bg-steam-warn/20 text-steam-warn'}">
+                                        ${item.isCompleted ? 'Terminada' : 'En Progreso'}
+                                    </span>
+                                </div>
+                                <h4 class="text-sm font-bold text-white mt-1 truncate">${escapeHtml(item.title || 'Sin título')}</h4>
+                                <p class="text-[11px] text-steam-muted truncate">${sessionsCount} sesiones • ${escapeHtml(item.duration || 'Sin progreso')}</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="text-lg font-black text-white">${scoreStr}<span class="text-[11px] text-steam-muted">/10</span></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/5">
+                            <button type="button" onclick="openSavedWorkInTab('${item.id}', false)"
+                                class="py-1.5 px-2 rounded bg-steam-blue/20 hover:bg-steam-blue text-steam-blue hover:text-steam-topbar text-[11px] font-bold transition cursor-pointer">
+                                Abrir en Pestaña Actual
+                            </button>
+                            <button type="button" onclick="openSavedWorkInTab('${item.id}', true)"
+                                class="py-1.5 px-2 rounded bg-steam-posBg/35 hover:bg-steam-posBg text-steam-pos hover:text-white text-[11px] font-bold transition cursor-pointer">
+                                Abrir en Nueva Pestaña
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-1.5">
+                            <button type="button" onclick="copyHistoryItemClean('${item.id}')" title="Copiar resultado"
+                                class="px-2 py-1 rounded bg-[#101822] hover:bg-steam-cardLight text-steam-text text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                <i data-lucide="copy" class="w-3 h-3 text-steam-pos"></i> Copiar
+                            </button>
+                            <button type="button" onclick="deleteHistoryItem('${item.id}')" title="Eliminar definitivamente"
+                                class="px-2 py-1 rounded bg-[#101822] hover:bg-steam-negBg text-steam-muted hover:text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Borrar
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function openSavedWorkInTab(workId, inNewTab) {
+            const db = getReviewsDatabase();
+            const found = db.find(w => w.id === workId);
+            if (!found) return;
+
+            performImmediateAutoSave();
+
+            // Si ya está abierta en alguna pestaña, cambiar directamente a esa pestaña
+            const existingTabIndex = workspace.tabs.findIndex(t => t.id === workId);
+            if (existingTabIndex >= 0) {
+                workspace.activeTabIndex = existingTabIndex;
+                renderFullWorkspaceUI();
+                toggleHistoryDrawer();
+                showToast(`"${found.title}" ya estaba abierta en la pestaña #${existingTabIndex + 1}.`, 'info');
+                return;
+            }
+
+            const cloned = {
+                ...createBlankReviewObject(found.category || 'Videojuego'),
+                ...JSON.parse(JSON.stringify(found))
+            };
+
+            if (inNewTab) {
+                workspace.tabs.push(cloned);
+                workspace.activeTabIndex = workspace.tabs.length - 1;
+            } else {
+                workspace.tabs[workspace.activeTabIndex] = cloned;
+            }
+
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+            toggleHistoryDrawer();
+            showToast(`"${cloned.title}" abierta correctamente.`, 'success');
+        }
+
+        function copyHistoryItemClean(workId) {
+            const db = getReviewsDatabase();
+            const found = db.find(w => w.id === workId);
+            if (!found) return;
+
+            const text = buildFormattedTextForWork(found, 'clean');
+            copyToClipboard(text);
+            showToast(`Resultado de "${found.title}" copiado.`, 'success');
+        }
+
+        function deleteHistoryItem(workId) {
+            const db = getReviewsDatabase().filter(w => w.id !== workId);
+            setReviewsDatabase(db);
+            renderHistoryList();
+            showToast('Obra eliminada del historial.', 'warning');
+        }
+
+        // ==========================================
+        // 18. CENTRO DE RESPALDO EXTERNO Y MIGRACIÓN DE PC
+        // ==========================================
+        function openBackupModal() {
+            updateAllStatsAndBadges();
+            const modal = document.getElementById('backupHubModal');
+            if (modal) modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeBackupModal() {
+            const modal = document.getElementById('backupHubModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function downloadFullBackupJSON() {
+            performImmediateAutoSave();
+            const today = new Date().toISOString().split('T')[0];
+            const filename = `Ckriecs_Studio_Respaldo_${today}.json`;
+
+            const backupPayload = {
+                app: 'Ckriecs Studio Analysis',
+                version: '2.0',
+                exportedAt: new Date().toISOString(),
+                reviewsDatabase: getReviewsDatabase(),
+                activeWorkspace: workspace
+            };
+
+            const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+
+            const stamp = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) + ' ' +
+                          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            localStorage.setItem(STORAGE_KEYS.LAST_BACKUP, stamp);
+            updateAllStatsAndBadges();
+            showToast(`Respaldo descargado: ${filename}`, 'success');
+        }
+
+        function triggerExternalJsonImport(fromStartup = false) {
+            importFromStartupModal = Boolean(fromStartup);
+            const input = document.getElementById('globalJsonFileInput');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function handleExternalJsonFileSelected(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || typeof parsed !== 'object') throw new Error('Archivo inválido');
+
+                    let incomingReviews = [];
+                    if (Array.isArray(parsed.reviewsDatabase)) {
+                        incomingReviews = parsed.reviewsDatabase;
+                    } else if (Array.isArray(parsed.savedReviews)) {
+                        incomingReviews = parsed.savedReviews;
+                    } else if (parsed.title !== undefined) {
+                        incomingReviews = [parsed];
+                    }
+
+                    const incomingWorkspace = parsed.activeWorkspace && Array.isArray(parsed.activeWorkspace.tabs)
+                        ? parsed.activeWorkspace
+                        : null;
+
+                    if (incomingReviews.length === 0 && !incomingWorkspace) {
+                        throw new Error('Sin reseñas reconocibles');
+                    }
+
+                    pendingBackupData = {
+                        reviewsDatabase: incomingReviews,
+                        activeWorkspace: incomingWorkspace
+                    };
+
+                    const summaryEl = document.getElementById('importSummaryText');
+                    if (summaryEl) {
+                        summaryEl.textContent = `Se encontraron ${incomingReviews.length} ${incomingReviews.length === 1 ? 'obra guardada' : 'obras guardadas'} en "${file.name}". ¿Deseas combinarlas con tu historial actual o reemplazarlo por completo?`;
+                    }
+
+                    const choiceModal = document.getElementById('importChoiceModal');
+                    if (choiceModal) choiceModal.classList.remove('hidden');
+                    if (window.lucide) lucide.createIcons();
+                } catch {
+                    showToast('El archivo seleccionado no es un respaldo JSON válido de Ckriecs Studio Analysis.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function closeImportChoiceModal() {
+            const modal = document.getElementById('importChoiceModal');
+            if (modal) modal.classList.add('hidden');
+            pendingBackupData = null;
+        }
+
+        function applyImportedBackup(mode) {
+            if (!pendingBackupData) return;
+
+            const incomingList = pendingBackupData.reviewsDatabase || [];
+            if (mode === 'replace') {
+                setReviewsDatabase(incomingList);
+                if (pendingBackupData.activeWorkspace && pendingBackupData.activeWorkspace.tabs.length > 0) {
+                    workspace = pendingBackupData.activeWorkspace;
+                } else if (incomingList.length > 0) {
+                    workspace = {
+                        tabs: [JSON.parse(JSON.stringify(incomingList[0]))],
+                        activeTabIndex: 0
+                    };
+                }
+            } else {
+                // Combinar sin duplicados por ID
+                const currentDb = getReviewsDatabase();
+                const mapById = new Map();
+                currentDb.forEach(item => mapById.set(item.id, item));
+                incomingList.forEach(item => mapById.set(item.id, item));
+                setReviewsDatabase(Array.from(mapById.values()));
+            }
+
+            closeImportChoiceModal();
+            closeBackupModal();
+
+            if (importFromStartupModal) {
+                markSessionActiveAndCloseStartup();
+            }
+
+            renderFullWorkspaceUI();
+            performImmediateAutoSave();
+            showToast(
+                mode === 'replace'
+                    ? 'Historial reemplazado con el respaldo externo.'
+                    : 'Respaldo externo combinado sin duplicados.',
+                'success'
+            );
+        }
+
+        function exportAllAsReadableTxt() {
+            performImmediateAutoSave();
+            const db = getReviewsDatabase();
+            if (db.length === 0) {
+                showToast('No hay reseñas guardadas para exportar en texto.', 'warning');
+                return;
+            }
+
+            const header = [
+                '============================================================',
+                'CKRIECS STUDIO ANALYSIS (CK STUDIO ANALYSIS)',
+                `EXPORTACIÓN COMPLETA DE RESEÑAS (${db.length} obras)`,
+                `Fecha: ${new Date().toLocaleString('es-MX')}`,
+                '============================================================\n\n'
+            ].join('\n');
+
+            const body = db.map(item => buildFormattedTextForWork(item, 'clean')).join('\n\n\n');
+            const blob = new Blob([header + body], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const today = new Date().toISOString().split('T')[0];
+            a.href = url;
+            a.download = `Ckriecs_Studio_Resenas_${today}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Archivo .txt con todas tus reseñas descargado.', 'success');
+        }
+
+        // ==========================================
+        // 19. DESCARGA APP .EXE / HTML AUTÓNOMO
+        // ==========================================
+        function toggleExeModal() {
+            const modal = document.getElementById('exeModal');
+            if (modal) modal.classList.toggle('hidden');
+        }
+
+        function downloadStandaloneHTML() {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'ckriecs_studio_analysis.html';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Descargado ckriecs_studio_analysis.html', 'success');
+        }
+
+        // ==========================================
+        // 20. INICIALIZACIÓN Y EVENTOS GLOBALES
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            // Vincular inputs principales al autoguardado en tiempo real (250ms debounce + blur)
+            ['workTitle', 'workPlatform', 'workGenre', 'workDuration', 'aiVerdictText'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+
+                el.addEventListener('input', () => {
+                    if (id === 'workTitle') {
+                        syncCurrentDOMToTab();
+                        renderTabsBar();
+                        renderBannerInfo();
+                    }
+                    scheduleAutoSave();
+                });
+
+                el.addEventListener('blur', () => {
+                    performImmediateAutoSave();
+                });
+            });
+
+            // Guardar inmediatamente antes de cerrar o recargar la ventana
+            window.addEventListener('beforeunload', () => {
+                performImmediateAutoSave();
+            });
+
+            // Verificar si es recarga (F5) o apertura por primera vez en la sesión
+            const reloaded = isPageReload();
+            if (reloaded) {
+                loadSavedWorkspaceFromStorage();
+                sessionStorage.setItem(STORAGE_KEYS.SESSION_FLAG, '1');
+                renderFullWorkspaceUI();
+            } else {
+                renderFullWorkspaceUI();
+                openStartupModal();
+            }
+
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

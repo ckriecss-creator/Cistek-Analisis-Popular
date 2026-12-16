@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', 'Segoe UI', sans-serif;
+  --color-steam-topbar: #171a21;
+  --color-steam-bg: #1b2838;
+  --color-steam-card: #16202d;
+  --color-steam-cardLight: #2a475e;
+  --color-steam-blue: #66c0f4;
+  --color-steam-blueDark: #1999ff;
+  --color-steam-text: #c7d5e0;
+  --color-steam-muted: #8f98a0;
+  --color-steam-pos: #a4d007;
+  --color-steam-posBg: #5c7e10;
+  --color-steam-neg: #c94a4a;
+  --color-steam-negBg: #8b2626;
+  --color-steam-warn: #f0ad4e;
+}
+
+body {
+  background-color: #1b2838;
+  color: #c7d5e0;
+  background-image: radial-gradient(circle at 50% 0%, #2a475e 0%, #1b2838 58%);
+  min-height: 100vh;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+}
+
+/* Custom Scrollbar estilo Steam */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #171a21;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a475e;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #66c0f4;
+}
+
+/* Botón clásico verde Steam */
+.btn-steam-green {
+  background: linear-gradient(to right, #75b022 5%, #588a1b 95%);
+  color: #d2efa9;
+  text-shadow: 1px 1px 0px rgba(0, 0, 0, 0.35);
+  transition: all 0.15s ease;
+}
+.btn-steam-green:hover:not(:disabled) {
+  background: linear-gradient(to right, #8ed629 5%, #6aa621 95%);
+  color: #ffffff;
+}
+.btn-steam-green:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Botón clásico azul Steam */
+.btn-steam-blue {
+  background: linear-gradient(to right, #47bfff 5%, #1a44c2 60%);
+  background-position: 25%;
+  background-size: 330% 100%;
+  color: #ffffff;
+  transition: all 0.2s ease;
+}
+.btn-steam-blue:hover:not(:disabled) {
+  background-position: 0%;
+}
+.btn-steam-blue:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-modal {
+  animation: fadeInScale 0.22s ease-out forwards;
+}
+
+/* Barra horizontal de pestañas sin desbordar */
+.tabs-scroll::-webkit-scrollbar {
+  height: 4px;
+}

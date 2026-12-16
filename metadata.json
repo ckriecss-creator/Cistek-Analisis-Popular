@@ -1,0 +1,6 @@
+{
+  "name": "Ckriecs Studio Analysis",
+  "description": "Plataforma de análisis y reseñas de videojuegos, películas y series estilo Steam con bitácora de sesiones, sincronización en cuenta Google y modo invitado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

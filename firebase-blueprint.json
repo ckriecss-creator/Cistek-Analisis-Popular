@@ -1,0 +1,395 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for Google Sign-In cloud sync, tutorial state, and backup metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320,
+          "description": "Verified Google account email."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name from Google profile."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Avatar URL from Google profile."
+        },
+        "lastBackupLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Human-readable timestamp of the last external JSON backup."
+        },
+        "tutorialCompleted": {
+          "type": "boolean",
+          "description": "Whether the user has completed the first-session interactive tutorial."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "lastBackupLabel",
+        "tutorialCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReviewDocument": {
+      "title": "ReviewDocument",
+      "description": "An individual game, movie, or series review/analysis saved in the user's cloud account.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Review ID matching the Firestore document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Title of the work."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Videojuego", "Película", "Serie"],
+          "description": "Media category."
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Platform or streaming service."
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Genre or studio."
+        },
+        "duration": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Hours played, runtime, or episode progress."
+        },
+        "isCompleted": {
+          "type": "boolean",
+          "description": "Whether the work is completed or still in progress."
+        },
+        "includeSessionsInManual": {
+          "type": "boolean",
+          "description": "Include session logs when compiling manual analysis."
+        },
+        "generationMode": {
+          "type": "string",
+          "enum": ["manual", "ai", "hybrid"],
+          "description": "Selected review opinion generation mode."
+        },
+        "verdictText": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Final or draft opinion text."
+        },
+        "sessions": {
+          "type": "array",
+          "description": "Bounded list of session log maps (max 200)."
+        },
+        "sections": {
+          "type": "array",
+          "description": "Bounded list of detailed custom section maps (max 50)."
+        },
+        "positives": {
+          "type": "array",
+          "description": "Bounded list of positive weighted points (max 100)."
+        },
+        "negatives": {
+          "type": "array",
+          "description": "Bounded list of negative weighted points (max 100)."
+        },
+        "score10": {
+          "type": "number",
+          "description": "Calculated weighted score out of 10 or null."
+        },
+        "steamLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Steam-style verdict label."
+        },
+        "posPercent": {
+          "type": "integer",
+          "description": "Positive percentage 0-100."
+        },
+        "negPercent": {
+          "type": "integer",
+          "description": "Negative percentage 0-100."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "ISO timestamp string for ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "category",
+        "platform",
+        "genre",
+        "duration",
+        "isCompleted",
+        "includeSessionsInManual",
+        "generationMode",
+        "verdictText",
+        "sessions",
+        "sections",
+        "positives",
+        "negatives",
+        "score10",
+        "steamLabel",
+        "posPercent",
+        "negPercent",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceState": {
+      "title": "WorkspaceState",
+      "description": "User's multi-tab open workspace state synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "activeTabIndex": {
+          "type": "integer",
+          "description": "Currently selected tab index (0-20)."
+        },
+        "tabs": {
+          "type": "array",
+          "description": "Open workspace tab objects (1-20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "activeTabIndex",
+        "tabs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Publicly published review in the Cisteks Studio Analysis Community Server (contains zero private PII).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Post ID matching the Firestore document ID."
+        },
+        "reviewId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Source review ID."
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Publisher Firebase UID."
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Public display name of the author."
+        },
+        "authorPhotoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Public avatar URL of the author."
+        },
+        "workKey": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "Normalized grouping key (title + category) for community score aggregation."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Title of the analyzed work."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Videojuego", "Película", "Serie"],
+          "description": "Media category."
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Platform or streaming service."
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Genre or studio."
+        },
+        "duration": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Progress or duration."
+        },
+        "isCompleted": {
+          "type": "boolean",
+          "description": "Whether the work was completed."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Always true for visible community posts."
+        },
+        "verdictText": {
+          "type": "string",
+          "maxLength": 50000,
+          "description": "Published review text."
+        },
+        "positives": {
+          "type": "array",
+          "description": "Bounded list of positive points (max 100)."
+        },
+        "negatives": {
+          "type": "array",
+          "description": "Bounded list of negative points (max 100)."
+        },
+        "score10": {
+          "type": "number",
+          "description": "User's calculated score out of 10 or null."
+        },
+        "steamLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Steam-style verdict label."
+        },
+        "posPercent": {
+          "type": "integer",
+          "description": "Positive percentage 0-100."
+        },
+        "negPercent": {
+          "type": "integer",
+          "description": "Negative percentage 0-100."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "ISO timestamp string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "reviewId",
+        "authorUid",
+        "authorName",
+        "authorPhotoURL",
+        "workKey",
+        "title",
+        "category",
+        "platform",
+        "genre",
+        "duration",
+        "isCompleted",
+        "isPublished",
+        "verdictText",
+        "positives",
+        "negatives",
+        "score10",
+        "steamLabel",
+        "posPercent",
+        "negPercent",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private Google user profile document."
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ReviewDocument" },
+      "description": "User's saved and in-progress reviews."
+    },
+    "/users/{userId}/workspace/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceState" },
+      "description": "User's active multi-tab workspace state."
+    },
+    "/communityReviews/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Publicly shared reviews for community feed and aggregated community scores."
+    }
+  }
+}
