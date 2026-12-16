@@ -164,13 +164,24 @@ jobs:
           '
 
           mkdir -p android/app/src/main/java/com/cisteks/studio/analysis
-          # Escribir MainActivity.java con auto-actualización OTA estilo servidor desde GitHub Releases
+          # Escribir MainActivity.java con auto-actualización OTA y soporte nativo de popups para Google Sign-In
           cat << 'JAVA_EOF' > android/app/src/main/java/com/cisteks/studio/analysis/MainActivity.java
           package com.cisteks.studio.analysis;
 
+          import android.app.Dialog;
+          import android.content.Intent;
           import android.content.SharedPreferences;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.os.Message;
+          import android.webkit.CookieManager;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
           import org.json.JSONObject;
           import java.io.ByteArrayOutputStream;
           import java.io.File;
@@ -216,10 +227,99 @@ jobs:
                   }
 
                   super.onCreate(savedInstanceState);
+                  setupPopupAuthSupport();
 
                   if (!repo.isEmpty()) {
                       startOtaUpdateCheck(repo, activeBuildId, activeAtMs);
                   }
+              }
+
+              private void setupPopupAuthSupport() {
+                  if (getBridge() == null || getBridge().getWebView() == null) return;
+                  final WebView mainWebView = getBridge().getWebView();
+                  final WebSettings mainSettings = mainWebView.getSettings();
+                  mainSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+                  mainSettings.setSupportMultipleWindows(true);
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(mainWebView, true);
+
+                  final String cleanUa = mainSettings.getUserAgentString();
+
+                  mainWebView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+                      @Override
+                      public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                          if (resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                              return false;
+                          }
+                          final Dialog popupDialog = new Dialog(MainActivity.this, android.R.style.Theme_DeviceDefault_NoActionBar);
+                          final WebView popupWebView = new WebView(MainActivity.this);
+                          WebSettings pSettings = popupWebView.getSettings();
+                          pSettings.setJavaScriptEnabled(true);
+                          pSettings.setDomStorageEnabled(true);
+                          pSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+                          pSettings.setSupportMultipleWindows(true);
+                          if (cleanUa != null && !cleanUa.isEmpty()) {
+                              pSettings.setUserAgentString(cleanUa);
+                          }
+                          CookieManager.getInstance().setAcceptCookie(true);
+                          CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true);
+
+                          popupWebView.setWebChromeClient(new WebChromeClient() {
+                              @Override
+                              public void onCloseWindow(WebView window) {
+                                  try {
+                                      if (popupDialog.isShowing()) {
+                                          popupDialog.dismiss();
+                                      }
+                                  } catch (Exception ignored) {
+                                  }
+                              }
+                          });
+
+                          popupWebView.setWebViewClient(new WebViewClient() {
+                              @Override
+                              public boolean shouldOverrideUrlLoading(WebView wv, WebResourceRequest request) {
+                                  Uri uri = request != null ? request.getUrl() : null;
+                                  String url = uri != null ? uri.toString() : "";
+                                  if (url.isEmpty()) return false;
+                                  boolean isAuthFlow = url.contains("accounts.google.com")
+                                          || url.contains(".google.com")
+                                          || url.contains("firebaseapp.com")
+                                          || url.contains("googleusercontent.com")
+                                          || url.contains("googleapis.com")
+                                          || url.contains("gstatic.com")
+                                          || url.contains("accounts.youtube.com")
+                                          || url.startsWith("https://localhost");
+                                  if (isAuthFlow) {
+                                      return false;
+                                  }
+                                  try {
+                                      Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                                      startActivity(intent);
+                                      if (popupDialog.isShowing()) popupDialog.dismiss();
+                                      return true;
+                                  } catch (Exception e) {
+                                      return false;
+                                  }
+                              }
+                          });
+
+                          popupDialog.setContentView(popupWebView);
+                          popupDialog.setOnDismissListener(d -> {
+                              try {
+                                  popupWebView.stopLoading();
+                                  popupWebView.destroy();
+                              } catch (Exception ignored) {
+                              }
+                          });
+                          popupDialog.show();
+
+                          WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                          transport.setWebView(popupWebView);
+                          resultMsg.sendToTarget();
+                          return true;
+                      }
+                  });
               }
 
               private void startOtaUpdateCheck(final String repo, final String activeBuildId, final long activeAtMs) {
@@ -502,7 +602,11 @@ jobs:
             }
           };
 
-          const mainJs = `const { app, BrowserWindow, shell } = require("electron");
+          fs.writeFileSync(path.join("win-exe", "package.json"), JSON.stringify(pkg, null, 2));
+          EOF
+
+          cat << 'MAINJS_EOF' > win-exe/main.js
+          const { app, BrowserWindow, shell } = require("electron");
           const http = require("http");
           const https = require("https");
           const fs = require("fs");
@@ -555,10 +659,22 @@ jobs:
             return new Promise((resolve) => {
               const server = http.createServer((req, res) => {
                 const reqPath = (req.url || "/").split("?")[0].split("#")[0];
-                const safeRel = path.normalize(decodeURIComponent(reqPath)).replace(/^(\.\.[\/\\])+/, "");
-                let targetPath = path.join(activeWebRoot.dir, safeRel === "/" || safeRel === "\\\\" ? "index.html" : safeRel);
+                let cleanRel = "/";
+                try {
+                  cleanRel = decodeURIComponent(reqPath);
+                } catch {
+                  cleanRel = "/";
+                }
+                while (cleanRel.startsWith("/") || cleanRel.startsWith("\\")) {
+                  cleanRel = cleanRel.slice(1);
+                }
+                const rootResolved = path.resolve(activeWebRoot.dir);
+                let targetPath = path.resolve(rootResolved, cleanRel || "index.html");
+                if (!targetPath.startsWith(rootResolved + path.sep) && targetPath !== rootResolved) {
+                  targetPath = path.join(rootResolved, "index.html");
+                }
                 if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
-                  targetPath = path.join(activeWebRoot.dir, "index.html");
+                  targetPath = path.join(rootResolved, "index.html");
                 }
                 const ext = path.extname(targetPath).toLowerCase();
                 res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
@@ -677,9 +793,19 @@ jobs:
               if (
                 nextUrl.startsWith(localServerUrl) ||
                 nextUrl.includes("accounts.google.com") ||
-                nextUrl.includes("firebaseapp.com")
+                nextUrl.includes(".google.com") ||
+                nextUrl.includes("firebaseapp.com") ||
+                nextUrl.includes("googleapis.com") ||
+                nextUrl.includes("gstatic.com")
               ) {
-                return { action: "allow" };
+                return {
+                  action: "allow",
+                  overrideBrowserWindowOptions: {
+                    autoHideMenuBar: true,
+                    width: 520,
+                    height: 680
+                  }
+                };
               }
               shell.openExternal(nextUrl);
               return { action: "deny" };
@@ -693,11 +819,7 @@ jobs:
           app.on("window-all-closed", () => {
             if (process.platform !== "darwin") app.quit();
           });
-          `;
-
-          fs.writeFileSync(path.join("win-exe", "package.json"), JSON.stringify(pkg, null, 2));
-          fs.writeFileSync(path.join("win-exe", "main.js"), mainJs);
-          EOF
+          MAINJS_EOF
 
       - name: Compilar .EXE Portable
         shell: bash
