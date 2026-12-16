@@ -119,6 +119,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cachear dependencias de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('.github/workflows/build-apk-exe.yml') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
       - name: Preparar proyecto Android Capacitor Offline + Auto-Update
         env:
           APP_VERSION: ${{ needs.build-update-bundle.outputs.version }}
@@ -636,11 +646,49 @@ jobs:
 
       - name: Sincronizar Capacitor y compilar APK completo con Gradle
         run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'GRADLE_EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def redirectMavenCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url?.toString() ?: ""
+                      if (u.contains("repo.maven.apache.org") || u.contains("repo1.maven.org")) {
+                          repo.setUrl("https://maven-central.storage-download.googleapis.com/maven2")
+                      }
+                  }
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              redirectMavenCentral(settings.pluginManagement.repositories)
+              redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { proj ->
+              redirectMavenCentral(proj.buildscript.repositories)
+              redirectMavenCentral(proj.repositories)
+          }
+          GRADLE_EOF
+
           cd mobile-apk
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+
+          for attempt in 1 2 3; do
+            echo "Compilando APK (intento $attempt/3)..."
+            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Error persistente al compilar APK con Gradle."
+              exit 1
+            fi
+            sleep 10
+          done
+
           cp app/build/outputs/apk/debug/app-debug.apk ../../Cisteks-Studio-Analysis.apk
 
       - name: Subir APK descargable
