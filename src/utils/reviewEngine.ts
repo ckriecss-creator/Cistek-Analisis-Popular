@@ -255,12 +255,29 @@ export function getVerdictLabelFromPercent(
 // Alias compatible
 export const getSteamLabelFromPercent = getVerdictLabelFromPercent;
 
+export function isNegativeAnalysisSection(title?: string): boolean {
+  const normalized = (title || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return normalized === 'lo peor' || normalized.includes('lo peor');
+}
+
+export function isVoidOrUnratedSectionRating(rating?: string | number | null): boolean {
+  const raw = String(rating ?? '').trim().toLowerCase();
+  if (!raw || raw === 'anular' || raw === 'none') return true;
+  const val = Number(raw);
+  return !Number.isFinite(val) || val < 1 || val > 5;
+}
+
 /**
  * Motor justo y unificado del "Análisis por Puntos Final":
  * - Cada Punto Positivo (+) suma su peso (1..5) a lo positivo.
  * - Cada Punto Negativo (-) suma su gravedad (1..5) a lo negativo.
- * - Cada Apartado de Análisis Detallado con nota r (1..5) equivale a un bloque de 5 puntos:
- *   r puntos positivos y (5 - r) puntos negativos (ej. 5/5 = +5/0 -> 10.0, 3/5 = +3/-2 -> 6.0, 1/5 = +1/-4 -> 2.0).
+ * - Cada Apartado normal con nota r (1..5) equivale a r puntos positivos y (5 - r) negativos.
+ * - En apartados negativos como "Lo Peor", cualquier nota r (1..5) NO suma positivo:
+ *   suma r puntos directamente a lo negativo (y si se deja vacío o en "Anular", no se contea).
  * - Los fallos graves/críticos de la lista negativa (4/5 y 5/5) aplican penalización extra.
  */
 export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
@@ -277,23 +294,29 @@ export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
     0,
   );
 
-  const ratedSections = sections.filter((s) => {
-    const val = Number(s.rating);
-    return Number.isFinite(val) && val >= 1 && val <= 5;
+  const ratedSections = sections.filter(
+    (s) => !isVoidOrUnratedSectionRating(s.rating),
+  );
+
+  let sectionsPosSum = 0;
+  let sectionsNegSum = 0;
+
+  ratedSections.forEach((s) => {
+    const val = Math.min(5, Math.max(1, Number(s.rating)));
+    if (isNegativeAnalysisSection(s.title)) {
+      // "Lo Peor" con nota numérica nunca suma positivo: suma directamente como negativo
+      sectionsNegSum += val;
+    } else {
+      sectionsPosSum += val;
+      sectionsNegSum += 5 - val;
+    }
   });
 
-  const sectionsPosSum = ratedSections.reduce(
-    (acc, s) => acc + Number(s.rating),
-    0,
-  );
-  const sectionsNegSum = ratedSections.reduce(
-    (acc, s) => acc + (5 - Number(s.rating)),
-    0,
-  );
   const ratedSectionsCount = ratedSections.length;
+  const sectionsTotalWeight = sectionsPosSum + sectionsNegSum;
   const sectionsAvg5 =
-    ratedSectionsCount > 0
-      ? Number((sectionsPosSum / ratedSectionsCount).toFixed(1))
+    sectionsTotalWeight > 0
+      ? Number(((sectionsPosSum / sectionsTotalWeight) * 5).toFixed(1))
       : null;
 
   const posSum = pointsPosSum + sectionsPosSum;
@@ -364,12 +387,22 @@ export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
 
 export function compileManualSections(tab: ReviewItem): string {
   const filled = (tab.sections || []).filter(
-    (s) => (s.content || '').trim().length > 0 || s.rating,
+    (s) =>
+      (s.content || '').trim().length > 0 ||
+      !isVoidOrUnratedSectionRating(s.rating),
   );
   const blocks: string[] = [];
 
   filled.forEach((sec) => {
-    const ratingStr = sec.rating ? ` [${sec.rating}/5]` : '';
+    const isVoid = isVoidOrUnratedSectionRating(sec.rating);
+    const isNeg = isNegativeAnalysisSection(sec.title);
+    const ratingStr = isVoid
+      ? String(sec.rating || '').toLowerCase() === 'anular'
+        ? ' [Anulado]'
+        : ''
+      : isNeg
+        ? ` [Negativo -${sec.rating} pts]`
+        : ` [${sec.rating}/5]`;
     const body = (sec.content || '').trim() || 'Sin comentarios adicionales.';
     blocks.push(`${sec.icon} ${sec.title.toUpperCase()}${ratingStr}:\n${body}`);
   });
@@ -459,7 +492,7 @@ export function buildFormattedTextForWork(
       : 'Sin puntuación calculada';
 
   const ratedSections = (workObj.sections || []).filter(
-    (s) => Number(s.rating) >= 1 && Number(s.rating) <= 5,
+    (s) => !isVoidOrUnratedSectionRating(s.rating),
   );
 
   let out = '';
@@ -482,7 +515,10 @@ export function buildFormattedTextForWork(
     if (ratedSections.length > 0) {
       out += `[h3]📊 Apartados Evaluados (${m.sectionsAvg5 ?? '--'}/5)[/h3]\n[list]\n`;
       ratedSections.forEach((sec) => {
-        out += `[*] [b]${sec.icon} ${sec.title}:[/b] ${sec.rating}/5\n`;
+        const badge = isNegativeAnalysisSection(sec.title)
+          ? `${sec.rating}/5 (Negativo -${sec.rating} pts)`
+          : `${sec.rating}/5`;
+        out += `[*] [b]${sec.icon} ${sec.title}:[/b] ${badge}\n`;
       });
       out += `[/list]\n\n`;
     }
@@ -522,7 +558,10 @@ export function buildFormattedTextForWork(
     if (ratedSections.length > 0) {
       out += `APARTADOS EVALUADOS (Prom: ${m.sectionsAvg5 ?? '--'}/5):\n`;
       ratedSections.forEach((sec) => {
-        out += `  • ${sec.icon} ${sec.title}: ${sec.rating}/5\n`;
+        const badge = isNegativeAnalysisSection(sec.title)
+          ? `${sec.rating}/5 (Negativo -${sec.rating} pts)`
+          : `${sec.rating}/5`;
+        out += `  • ${sec.icon} ${sec.title}: ${badge}\n`;
       });
       out += `\n`;
     }

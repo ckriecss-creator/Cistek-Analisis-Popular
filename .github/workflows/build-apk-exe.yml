@@ -137,15 +137,19 @@ jobs:
               webDir: "www",
               server: {
                 androidScheme: "https",
+                hostname: "enhanced-mountain-xg33w.web.app",
                 allowNavigation: [
                   "accounts.google.com",
                   "*.firebaseapp.com",
                   "*.google.com",
-                  "*.googleapis.com"
+                  "*.googleapis.com",
+                  "*.gstatic.com",
+                  "*.googleusercontent.com",
+                  "accounts.youtube.com"
                 ]
               },
               android: {
-                overrideUserAgent: "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                overrideUserAgent: "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
               }
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
@@ -171,15 +175,25 @@ jobs:
           import android.app.Dialog;
           import android.content.Intent;
           import android.content.SharedPreferences;
+          import android.graphics.Color;
           import android.net.Uri;
           import android.os.Bundle;
           import android.os.Message;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.Window;
+          import android.view.WindowManager;
           import android.webkit.CookieManager;
           import android.webkit.WebChromeClient;
           import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
+          import android.widget.TextView;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebChromeClient;
           import org.json.JSONObject;
@@ -199,6 +213,7 @@ jobs:
               private static final String CAP_SERVER_PATH = "serverBasePath";
               private static final String OTA_DIR_NAME = "ota_www";
               private static final String OTA_TMP_NAME = "ota_www_tmp";
+              private static final String CLEAN_MOBILE_UA = "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -234,16 +249,30 @@ jobs:
                   }
               }
 
+              private boolean isAllowedAuthUrl(String url) {
+                  if (url == null || url.isEmpty() || "about:blank".equals(url)) return true;
+                  return url.contains("accounts.google.com")
+                          || url.contains(".google.com")
+                          || url.contains("firebaseapp.com")
+                          || url.contains("enhanced-mountain-xg33w.web.app")
+                          || url.contains("googleusercontent.com")
+                          || url.contains("googleapis.com")
+                          || url.contains("gstatic.com")
+                          || url.contains("accounts.youtube.com");
+              }
+
               private void setupPopupAuthSupport() {
                   if (getBridge() == null || getBridge().getWebView() == null) return;
                   final WebView mainWebView = getBridge().getWebView();
                   final WebSettings mainSettings = mainWebView.getSettings();
+                  mainSettings.setJavaScriptEnabled(true);
+                  mainSettings.setDomStorageEnabled(true);
+                  mainSettings.setDatabaseEnabled(true);
                   mainSettings.setJavaScriptCanOpenWindowsAutomatically(true);
                   mainSettings.setSupportMultipleWindows(true);
+                  mainSettings.setUserAgentString(CLEAN_MOBILE_UA);
                   CookieManager.getInstance().setAcceptCookie(true);
                   CookieManager.getInstance().setAcceptThirdPartyCookies(mainWebView, true);
-
-                  final String cleanUa = mainSettings.getUserAgentString();
 
                   mainWebView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                       @Override
@@ -251,20 +280,100 @@ jobs:
                           if (resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
                               return false;
                           }
+
                           final Dialog popupDialog = new Dialog(MainActivity.this, android.R.style.Theme_DeviceDefault_NoActionBar);
+                          popupDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+                          LinearLayout rootLayout = new LinearLayout(MainActivity.this);
+                          rootLayout.setOrientation(LinearLayout.VERTICAL);
+                          rootLayout.setBackgroundColor(Color.parseColor("#0E141B"));
+                          rootLayout.setLayoutParams(new ViewGroup.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT,
+                                  ViewGroup.LayoutParams.MATCH_PARENT));
+
+                          LinearLayout topBar = new LinearLayout(MainActivity.this);
+                          topBar.setOrientation(LinearLayout.HORIZONTAL);
+                          topBar.setGravity(Gravity.CENTER_VERTICAL);
+                          topBar.setBackgroundColor(Color.parseColor("#171A21"));
+                          int padH = (int) (12 * getResources().getDisplayMetrics().density);
+                          int padV = (int) (8 * getResources().getDisplayMetrics().density);
+                          topBar.setPadding(padH, padV, padH, padV);
+
+                          TextView titleView = new TextView(MainActivity.this);
+                          titleView.setText("Iniciar sesión con Google");
+                          titleView.setTextColor(Color.WHITE);
+                          titleView.setTextSize(15f);
+                          titleView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+                          Button closeBtn = new Button(MainActivity.this);
+                          closeBtn.setText("Cerrar");
+                          closeBtn.setTextColor(Color.WHITE);
+                          closeBtn.setBackgroundColor(Color.parseColor("#2A475E"));
+                          closeBtn.setTextSize(12f);
+                          closeBtn.setOnClickListener(v -> {
+                              try {
+                                  if (popupDialog.isShowing()) popupDialog.dismiss();
+                              } catch (Exception ignored) {
+                              }
+                          });
+
+                          topBar.addView(titleView);
+                          topBar.addView(closeBtn);
+                          rootLayout.addView(topBar, new LinearLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT,
+                                  ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                          final ProgressBar progressBar = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+                          progressBar.setMax(100);
+                          progressBar.setIndeterminate(false);
+                          rootLayout.addView(progressBar, new LinearLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT,
+                                  (int) (3 * getResources().getDisplayMetrics().density)));
+
                           final WebView popupWebView = new WebView(MainActivity.this);
+                          popupWebView.setLayoutParams(new LinearLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT,
+                                  0,
+                                  1.0f));
+
                           WebSettings pSettings = popupWebView.getSettings();
                           pSettings.setJavaScriptEnabled(true);
                           pSettings.setDomStorageEnabled(true);
+                          pSettings.setDatabaseEnabled(true);
                           pSettings.setJavaScriptCanOpenWindowsAutomatically(true);
                           pSettings.setSupportMultipleWindows(true);
-                          if (cleanUa != null && !cleanUa.isEmpty()) {
-                              pSettings.setUserAgentString(cleanUa);
-                          }
+                          pSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+                          pSettings.setUserAgentString(CLEAN_MOBILE_UA);
                           CookieManager.getInstance().setAcceptCookie(true);
                           CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true);
 
                           popupWebView.setWebChromeClient(new WebChromeClient() {
+                              @Override
+                              public void onProgressChanged(WebView view1, int newProgress) {
+                                  progressBar.setProgress(newProgress);
+                                  progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+                              }
+
+                              @Override
+                              public boolean onCreateWindow(WebView wv, boolean d, boolean ug, Message msg) {
+                                  if (msg == null || !(msg.obj instanceof WebView.WebViewTransport)) return false;
+                                  WebView redirectProbe = new WebView(MainActivity.this);
+                                  redirectProbe.setWebViewClient(new WebViewClient() {
+                                      @Override
+                                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                                          Uri u = req != null ? req.getUrl() : null;
+                                          if (u != null && isAllowedAuthUrl(u.toString())) {
+                                              popupWebView.loadUrl(u.toString());
+                                          }
+                                          return true;
+                                      }
+                                  });
+                                  WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+                                  t.setWebView(redirectProbe);
+                                  msg.sendToTarget();
+                                  return true;
+                              }
+
                               @Override
                               public void onCloseWindow(WebView window) {
                                   try {
@@ -281,16 +390,7 @@ jobs:
                               public boolean shouldOverrideUrlLoading(WebView wv, WebResourceRequest request) {
                                   Uri uri = request != null ? request.getUrl() : null;
                                   String url = uri != null ? uri.toString() : "";
-                                  if (url.isEmpty()) return false;
-                                  boolean isAuthFlow = url.contains("accounts.google.com")
-                                          || url.contains(".google.com")
-                                          || url.contains("firebaseapp.com")
-                                          || url.contains("googleusercontent.com")
-                                          || url.contains("googleapis.com")
-                                          || url.contains("gstatic.com")
-                                          || url.contains("accounts.youtube.com")
-                                          || url.startsWith("https://localhost");
-                                  if (isAuthFlow) {
+                                  if (isAllowedAuthUrl(url)) {
                                       return false;
                                   }
                                   try {
@@ -304,9 +404,16 @@ jobs:
                               }
                           });
 
-                          popupDialog.setContentView(popupWebView);
+                          rootLayout.addView(popupWebView);
+                          popupDialog.setContentView(rootLayout);
+                          Window win = popupDialog.getWindow();
+                          if (win != null) {
+                              win.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+                          }
+
                           popupDialog.setOnDismissListener(d -> {
                               try {
+                                  CookieManager.getInstance().flush();
                                   popupWebView.stopLoading();
                                   popupWebView.destroy();
                               } catch (Exception ignored) {
@@ -606,12 +713,19 @@ jobs:
           EOF
 
           cat << 'MAINJS_EOF' > win-exe/main.js
-          const { app, BrowserWindow, shell } = require("electron");
+          const { app, BrowserWindow, shell, protocol, net, session } = require("electron");
           const http = require("http");
           const https = require("https");
           const fs = require("fs");
           const path = require("path");
           const { execFile } = require("child_process");
+
+          const APP_HOST = "enhanced-mountain-xg33w.web.app";
+          const APP_ORIGIN = "https://" + APP_HOST;
+          const CLEAN_CHROME_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+          app.userAgentFallback = CLEAN_CHROME_UA;
 
           const MIME_TYPES = {
             ".html": "text/html; charset=utf-8",
@@ -652,40 +766,26 @@ jobs:
           }
 
           let activeWebRoot = null;
-          let localServerUrl = "";
 
-          function startLocalStaticServer() {
-            activeWebRoot = resolveActiveWebRoot();
-            return new Promise((resolve) => {
-              const server = http.createServer((req, res) => {
-                const reqPath = (req.url || "/").split("?")[0].split("#")[0];
-                let cleanRel = "/";
-                try {
-                  cleanRel = decodeURIComponent(reqPath);
-                } catch {
-                  cleanRel = "/";
-                }
-                while (cleanRel.startsWith("/") || cleanRel.startsWith("\\")) {
-                  cleanRel = cleanRel.slice(1);
-                }
-                const rootResolved = path.resolve(activeWebRoot.dir);
-                let targetPath = path.resolve(rootResolved, cleanRel || "index.html");
-                if (!targetPath.startsWith(rootResolved + path.sep) && targetPath !== rootResolved) {
-                  targetPath = path.join(rootResolved, "index.html");
-                }
-                if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
-                  targetPath = path.join(rootResolved, "index.html");
-                }
-                const ext = path.extname(targetPath).toLowerCase();
-                res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
-                fs.createReadStream(targetPath).pipe(res);
-              });
-              server.listen(0, "127.0.0.1", () => {
-                const addr = server.address();
-                localServerUrl = "http://localhost:" + addr.port;
-                resolve(localServerUrl);
-              });
-            });
+          function resolveLocalAssetPath(reqPathname) {
+            let cleanRel = "/";
+            try {
+              cleanRel = decodeURIComponent(reqPathname || "/");
+            } catch {
+              cleanRel = "/";
+            }
+            while (cleanRel.startsWith("/") || cleanRel.startsWith("\\")) {
+              cleanRel = cleanRel.slice(1);
+            }
+            const rootResolved = path.resolve(activeWebRoot.dir);
+            let targetPath = path.resolve(rootResolved, cleanRel || "index.html");
+            if (!targetPath.startsWith(rootResolved + path.sep) && targetPath !== rootResolved) {
+              targetPath = path.join(rootResolved, "index.html");
+            }
+            if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+              targetPath = path.join(rootResolved, "index.html");
+            }
+            return targetPath;
           }
 
           function requestWithRedirects(targetUrl, hops = 0) {
@@ -774,8 +874,86 @@ jobs:
             }
           }
 
+          function isAllowedPopupUrl(nextUrl) {
+            if (!nextUrl || nextUrl === "about:blank") return true;
+            return (
+              nextUrl.startsWith(APP_ORIGIN) ||
+              nextUrl.includes("accounts.google.com") ||
+              nextUrl.includes(".google.com") ||
+              nextUrl.includes("firebaseapp.com") ||
+              nextUrl.includes("googleapis.com") ||
+              nextUrl.includes("gstatic.com") ||
+              nextUrl.includes("googleusercontent.com") ||
+              nextUrl.includes("accounts.youtube.com")
+            );
+          }
+
+          function attachWindowHandlers(targetWin) {
+            targetWin.webContents.setUserAgent(CLEAN_CHROME_UA);
+            targetWin.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
+              if (isAllowedPopupUrl(nextUrl)) {
+                return {
+                  action: "allow",
+                  overrideBrowserWindowOptions: {
+                    autoHideMenuBar: true,
+                    width: 520,
+                    height: 680,
+                    webPreferences: {
+                      nodeIntegration: false,
+                      contextIsolation: true
+                    }
+                  }
+                };
+              }
+              shell.openExternal(nextUrl);
+              return { action: "deny" };
+            });
+            targetWin.webContents.on("did-create-window", (childWin) => {
+              attachWindowHandlers(childWin);
+            });
+          }
+
           async function createWindow() {
-            const url = await startLocalStaticServer();
+            activeWebRoot = resolveActiveWebRoot();
+
+            session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+              const headers = { ...details.requestHeaders };
+              if (
+                details.url.includes("accounts.google.com") ||
+                details.url.includes("google.com") ||
+                details.url.includes("firebaseapp.com") ||
+                details.url.includes("googleapis.com")
+              ) {
+                headers["User-Agent"] = CLEAN_CHROME_UA;
+                if (headers["sec-ch-ua"] || headers["Sec-CH-UA"]) {
+                  delete headers["Sec-CH-UA"];
+                  headers["sec-ch-ua"] = '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"';
+                }
+              }
+              callback({ requestHeaders: headers });
+            });
+
+            protocol.handle("https", async (request) => {
+              try {
+                const parsed = new URL(request.url);
+                if (parsed.hostname === APP_HOST) {
+                  const targetPath = resolveLocalAssetPath(parsed.pathname);
+                  const ext = path.extname(targetPath).toLowerCase();
+                  const data = await fs.promises.readFile(targetPath);
+                  return new Response(data, {
+                    status: 200,
+                    headers: {
+                      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+                      "Cross-Origin-Opener-Policy": "same-origin-allow-popups"
+                    }
+                  });
+                }
+              } catch {
+                // Fall through to real network if URL parsing fails
+              }
+              return net.fetch(request, { bypassCustomProtocolHandlers: true });
+            });
+
             const win = new BrowserWindow({
               width: 1280,
               height: 840,
@@ -789,29 +967,8 @@ jobs:
               }
             });
 
-            win.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
-              if (
-                nextUrl.startsWith(localServerUrl) ||
-                nextUrl.includes("accounts.google.com") ||
-                nextUrl.includes(".google.com") ||
-                nextUrl.includes("firebaseapp.com") ||
-                nextUrl.includes("googleapis.com") ||
-                nextUrl.includes("gstatic.com")
-              ) {
-                return {
-                  action: "allow",
-                  overrideBrowserWindowOptions: {
-                    autoHideMenuBar: true,
-                    width: 520,
-                    height: 680
-                  }
-                };
-              }
-              shell.openExternal(nextUrl);
-              return { action: "deny" };
-            });
-
-            await win.loadURL(url);
+            attachWindowHandlers(win);
+            await win.loadURL(APP_ORIGIN + "/", { userAgent: CLEAN_CHROME_UA });
             setTimeout(() => checkForOtaUpdate(win), 1800);
           }
 

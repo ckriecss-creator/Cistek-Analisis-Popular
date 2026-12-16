@@ -87,6 +87,8 @@ import {
   createSectionsFromPreset,
   getCategoryEmoji,
   getPresetSectionsForCategory,
+  isNegativeAnalysisSection,
+  isVoidOrUnratedSectionRating,
   normalizeReviewItem,
   STORAGE_KEYS,
   tabHasUserContent,
@@ -657,15 +659,46 @@ function DashboardApp() {
   // ==========================================
   const handleSignInGoogle = async () => {
     setAuthBusy(true);
+    const startedAt = Date.now();
     try {
       await signInWithGoogle();
       localStorage.setItem(STORAGE_KEYS.USER_MODE_PREF, 'google');
       setAuthMode('google');
       showToast('Sesión iniciada con Google. Tus datos se guardan en tu cuenta.', 'success');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        showToast('No se pudo completar el inicio de sesión con Google.', 'error');
+    } catch (err: unknown) {
+      const errObj = err as {code?: string; message?: string} | null;
+      const code = String(errObj?.code || '');
+      const msg = err instanceof Error ? err.message : String(errObj?.message || '');
+      const elapsed = Date.now() - startedAt;
+      console.error('Google Sign-In error:', code || msg, err);
+
+      if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
+        if (elapsed < 1800) {
+          showToast(
+            'La ventana de Google se cerró automáticamente antes de cargar. Verifica tu conexión o actualiza la app desde GitHub.',
+            'error',
+          );
+        }
+      } else if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        showToast(
+          `Dominio no autorizado en Firebase (${window.location.hostname}). Actualiza la app a la última compilación.`,
+          'error',
+        );
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        showToast(
+          'Se bloqueó la ventana de Google Sign-In. Permite ventanas emergentes e intenta de nuevo.',
+          'error',
+        );
+      } else if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
+        showToast(
+          'Sin conexión a internet para iniciar sesión con Google. Puedes seguir en Modo Invitado offline.',
+          'error',
+        );
+      } else {
+        showToast(
+          `No se pudo completar el inicio de sesión con Google${code ? ` (${code})` : ''}.`,
+          'error',
+        );
       }
     } finally {
       setAuthBusy(false);
@@ -3111,10 +3144,23 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     Sin apartados. Crea uno arriba o usa las plantillas rápidas.
                   </div>
                 ) : (
-                  activeTab.sections.map((sec, index) => (
+                  activeTab.sections.map((sec, index) => {
+                    const isNegSection = isNegativeAnalysisSection(sec.title);
+                    const isVoidRating = isVoidOrUnratedSectionRating(sec.rating);
+                    const selectColorClass = isVoidRating
+                      ? 'text-steam-muted border-white/15'
+                      : isNegSection
+                        ? 'text-steam-neg border-steam-neg/50 bg-steam-negBg/20'
+                        : 'text-steam-blue border-steam-cardLight';
+
+                    return (
                     <div
                       key={sec.id}
-                      className="bg-[#101822]/90 border border-white/10 hover:border-steam-blue/30 rounded-lg p-3.5 transition"
+                      className={`bg-[#101822]/90 border rounded-lg p-3.5 transition ${
+                        isNegSection
+                          ? 'border-steam-neg/25 hover:border-steam-neg/50'
+                          : 'border-white/10 hover:border-steam-blue/30'
+                      }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-2 flex-1 min-w-[170px]">
@@ -3160,11 +3206,15 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                                 {immediateCloud: true},
                               )
                             }
-                            className="bg-steam-card border border-steam-cardLight rounded px-2 py-1 text-[11px] font-semibold text-steam-blue focus:outline-none cursor-pointer"
+                            className={`bg-steam-card border rounded px-2 py-1 text-[11px] font-semibold focus:outline-none cursor-pointer ${selectColorClass}`}
                           >
-                            {['', '5', '4', '3', '2', '1'].map((r) => (
-                              <option key={r || 'none'} value={r}>
-                                {r ? `${r}/5` : 'Nota: --'}
+                            <option value="">Nota: -- (no contar)</option>
+                            <option value="anular">Anular (no contar)</option>
+                            {['5', '4', '3', '2', '1'].map((r) => (
+                              <option key={r} value={r}>
+                                {isNegSection
+                                  ? `${r}/5 (Negativo -${r} pts)`
+                                  : `${r}/5`}
                               </option>
                             ))}
                           </select>
@@ -3226,11 +3276,27 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                             immediateCloud: true,
                           })
                         }
-                        placeholder={`Escribe tu análisis sobre ${sec.title}...`}
+                        placeholder={
+                          isNegSection
+                            ? `Describe lo peor (si eliges Anular o Nota --, este comentario NO afectará el puntaje)...`
+                            : `Escribe tu análisis sobre ${sec.title}...`
+                        }
                         className="w-full bg-steam-card/80 border border-white/5 focus:border-steam-blue rounded px-3 py-2 text-xs sm:text-sm text-steam-text placeholder-steam-muted/40 focus:outline-none resize-y leading-relaxed"
                       />
+                      {isNegSection && (
+                        <p
+                          className={`mt-1.5 text-[10px] font-medium ${
+                            isVoidRating ? 'text-steam-muted' : 'text-steam-neg'
+                          }`}
+                        >
+                          {isVoidRating
+                            ? 'Sin puntaje o Anulado: los comentarios en "Lo Peor" no suman ni restan al veredicto.'
+                            : `Nota negativa activa: suma -${sec.rating} pts negativos (nunca suma como positivo).`}
+                        </p>
+                      )}
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </section>

@@ -36,6 +36,7 @@ function createFirestoreInstance(): Firestore {
 
 export const db: Firestore = createFirestoreInstance();
 export const auth = getAuth(app);
+auth.languageCode = 'es';
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({prompt: 'select_account'});
 
