@@ -1,25 +1,113 @@
-name: Build Android APK & Windows EXE
+name: Build Auto-Updating APK, EXE & OTA Bundle
 
 on:
-  workflow_dispatch:
-    inputs:
-      app_url:
-        description: 'URL compartida del servidor (Publicada en AI Studio)'
-        required: true
-        default: 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app'
   push:
     branches:
       - main
-    paths:
-      - '.github/workflows/build-apk-exe.yml'
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  build-update-bundle:
+    name: Compilar Paquete de Actualización (OTA)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build_id: ${{ steps.meta.outputs.build_id }}
+      built_at: ${{ steps.meta.outputs.built_at }}
+      built_at_ms: ${{ steps.meta.outputs.built_at_ms }}
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Generar metadatos de versión
+        id: meta
+        run: |
+          BUILD_ID="${GITHUB_SHA::12}"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          BUILT_AT_MS="$(node -e 'console.log(Date.now())')"
+          APP_VERSION="2.0.${{ github.run_number }}"
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          echo "built_at=$BUILT_AT" >> "$GITHUB_OUTPUT"
+          echo "built_at_ms=$BUILT_AT_MS" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar aplicación web embebida (dist/)
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
+          VITE_APP_BUILD_ID: ${{ steps.meta.outputs.build_id }}
+          VITE_APP_BUILT_AT: ${{ steps.meta.outputs.built_at }}
+        run: npm run build
+
+      - name: Empaquetar archivo solo de actualización (OTA .zip)
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_ID: ${{ steps.meta.outputs.build_id }}
+          BUILT_AT: ${{ steps.meta.outputs.built_at }}
+          BUILT_AT_MS: ${{ steps.meta.outputs.built_at_ms }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const manifest = {
+              appName: "Cisteks Studio Analysis",
+              version: process.env.APP_VERSION,
+              buildId: process.env.BUILD_ID,
+              builtAt: process.env.BUILT_AT,
+              builtAtMs: Number(process.env.BUILT_AT_MS),
+              repo: process.env.GITHUB_REPO,
+              bundleFile: "Cisteks-Studio-Analysis-Update-Bundle.zip"
+            };
+            fs.writeFileSync("ota-version.json", JSON.stringify(manifest, null, 2));
+            fs.writeFileSync("dist/ota-version.json", JSON.stringify(manifest, null, 2));
+          '
+          cd dist
+          zip -r -q ../Cisteks-Studio-Analysis-Update-Bundle.zip .
+
+      - name: Subir Paquete de Actualización
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Update-Bundle
+          path: |
+            Cisteks-Studio-Analysis-Update-Bundle.zip
+            ota-version.json
+          retention-days: 30
+
   build-android-apk:
-    name: Compilar Android (.APK)
+    name: Compilar Android Completo (.APK + Auto-Update)
+    needs: build-update-bundle
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+
+      - name: Descargar Paquete de Actualización Web
+        uses: actions/download-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Update-Bundle
+          path: ota-bundle
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
@@ -32,32 +120,300 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Preparar proyecto Android Capacitor
+      - name: Preparar proyecto Android Capacitor Offline + Auto-Update
         env:
-          APP_URL: ${{ inputs.app_url || 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app' }}
+          APP_VERSION: ${{ needs.build-update-bundle.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           mkdir -p mobile-apk/www
-          echo '<!doctype html><html><body>Cargando Cisteks Studio Analysis...</body></html>' > mobile-apk/www/index.html
+          unzip -q ota-bundle/Cisteks-Studio-Analysis-Update-Bundle.zip -d mobile-apk/www
           cd mobile-apk
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           node -e '
             const fs = require("fs");
-            const appUrl = process.env.APP_URL;
-            const host = new URL(appUrl).hostname;
             const cfg = {
               appId: "com.cisteks.studio.analysis",
               appName: "Cisteks Studio Analysis",
               webDir: "www",
               server: {
-                url: appUrl,
-                cleartext: false,
-                allowNavigation: [host, "accounts.google.com", "*.firebaseapp.com", "*.google.com"]
+                androidScheme: "https",
+                allowNavigation: [
+                  "accounts.google.com",
+                  "*.firebaseapp.com",
+                  "*.google.com",
+                  "*.googleapis.com"
+                ]
+              },
+              android: {
+                overrideUserAgent: "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
               }
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
           npx cap add android
+
+          # Actualizar versionCode y versionName para permitir actualizaciones directas del APK
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + process.env.RUN_NUMBER);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, "versionName \"" + process.env.APP_VERSION + "\"");
+            fs.writeFileSync(gradlePath, gradle);
+          '
+
+          # Escribir MainActivity.java con auto-actualización OTA estilo servidor desde GitHub Releases
+          cat << 'JAVA_EOF' > android/app/src/main/java/com/cisteks/studio/analysis/MainActivity.java
+          package com.cisteks.studio.analysis;
+
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          import org.json.JSONObject;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
+
+          public class MainActivity extends BridgeActivity {
+              private static final String CAP_PREFS = "CapWebViewSettings";
+              private static final String CAP_SERVER_PATH = "serverBasePath";
+              private static final String OTA_DIR_NAME = "ota_www";
+              private static final String OTA_TMP_NAME = "ota_www_tmp";
+
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  JSONObject bundledMeta = readAssetMeta();
+                  long bundledAtMs = bundledMeta != null ? bundledMeta.optLong("builtAtMs", 0L) : 0L;
+                  String bundledBuildId = bundledMeta != null ? bundledMeta.optString("buildId", "") : "";
+                  String repo = bundledMeta != null ? bundledMeta.optString("repo", "") : "";
+
+                  File otaDir = new File(getFilesDir(), OTA_DIR_NAME);
+                  File otaIndex = new File(otaDir, "index.html");
+                  File otaMetaFile = new File(otaDir, "ota-version.json");
+                  JSONObject otaMeta = readFileMeta(otaMetaFile);
+                  long otaAtMs = otaMeta != null ? otaMeta.optLong("builtAtMs", 0L) : 0L;
+                  String otaBuildId = otaMeta != null ? otaMeta.optString("buildId", "") : "";
+
+                  SharedPreferences capPrefs = getSharedPreferences(CAP_PREFS, MODE_PRIVATE);
+                  String activeBuildId = bundledBuildId;
+                  long activeAtMs = bundledAtMs;
+
+                  if (otaIndex.exists() && otaAtMs >= bundledAtMs && bundledAtMs > 0L) {
+                      capPrefs.edit().putString(CAP_SERVER_PATH, otaDir.getAbsolutePath()).apply();
+                      activeBuildId = otaBuildId;
+                      activeAtMs = otaAtMs;
+                  } else {
+                      capPrefs.edit().remove(CAP_SERVER_PATH).apply();
+                  }
+
+                  super.onCreate(savedInstanceState);
+
+                  if (!repo.isEmpty()) {
+                      startOtaUpdateCheck(repo, activeBuildId, activeAtMs);
+                  }
+              }
+
+              private void startOtaUpdateCheck(final String repo, final String activeBuildId, final long activeAtMs) {
+                  Thread worker = new Thread(() -> {
+                      try {
+                          Thread.sleep(1800L);
+                          String versionUrl = "https://github.com/" + repo + "/releases/download/latest/ota-version.json?t=" + System.currentTimeMillis();
+                          String rawJson = downloadString(versionUrl);
+                          if (rawJson == null || rawJson.isEmpty()) return;
+
+                          JSONObject remoteMeta = new JSONObject(rawJson);
+                          String remoteBuildId = remoteMeta.optString("buildId", "");
+                          long remoteAtMs = remoteMeta.optLong("builtAtMs", 0L);
+
+                          if (remoteBuildId.isEmpty() || remoteBuildId.equals(activeBuildId) || remoteAtMs <= activeAtMs) {
+                              return;
+                          }
+
+                          String bundleUrl = "https://github.com/" + repo + "/releases/download/latest/Cisteks-Studio-Analysis-Update-Bundle.zip?t=" + System.currentTimeMillis();
+                          File tmpZip = new File(getCacheDir(), "ota_update.zip");
+                          if (!downloadFile(bundleUrl, tmpZip)) return;
+
+                          File tmpDir = new File(getFilesDir(), OTA_TMP_NAME);
+                          deleteRecursive(tmpDir);
+                          if (!unzipSafely(tmpZip, tmpDir)) {
+                              deleteRecursive(tmpDir);
+                              tmpZip.delete();
+                              return;
+                          }
+                          tmpZip.delete();
+
+                          if (!new File(tmpDir, "index.html").exists()) {
+                              deleteRecursive(tmpDir);
+                              return;
+                          }
+
+                          File otaDir = new File(getFilesDir(), OTA_DIR_NAME);
+                          deleteRecursive(otaDir);
+                          if (!tmpDir.renameTo(otaDir)) {
+                              return;
+                          }
+
+                          getSharedPreferences(CAP_PREFS, MODE_PRIVATE)
+                              .edit()
+                              .putString(CAP_SERVER_PATH, otaDir.getAbsolutePath())
+                              .apply();
+
+                          runOnUiThread(() -> {
+                              if (!isFinishing() && !isDestroyed() && getBridge() != null) {
+                                  getBridge().setServerBasePath(otaDir.getAbsolutePath());
+                                  getBridge().reload();
+                              }
+                          });
+                      } catch (Exception ignored) {
+                      }
+                  });
+                  worker.setDaemon(true);
+                  worker.start();
+              }
+
+              private JSONObject readAssetMeta() {
+                  try (InputStream is = getAssets().open("public/ota-version.json")) {
+                      return new JSONObject(readAllBytes(is));
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private JSONObject readFileMeta(File file) {
+                  if (!file.exists()) return null;
+                  try (InputStream is = new FileInputStream(file)) {
+                      return new JSONObject(readAllBytes(is));
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private String readAllBytes(InputStream is) throws Exception {
+                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                  byte[] buf = new byte[4096];
+                  int n;
+                  while ((n = is.read(buf)) != -1) {
+                      out.write(buf, 0, n);
+                  }
+                  return out.toString(StandardCharsets.UTF_8.name());
+              }
+
+              private HttpURLConnection openFollowingRedirects(String urlStr) throws Exception {
+                  URL url = new URL(urlStr);
+                  for (int i = 0; i < 6; i++) {
+                      HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                      conn.setInstanceFollowRedirects(false);
+                      conn.setConnectTimeout(12000);
+                      conn.setReadTimeout(20000);
+                      conn.setRequestProperty("User-Agent", "CisteksStudioAnalysis-OTA/2.0");
+                      int code = conn.getResponseCode();
+                      if (code == HttpURLConnection.HTTP_MOVED_PERM
+                              || code == HttpURLConnection.HTTP_MOVED_TEMP
+                              || code == HttpURLConnection.HTTP_SEE_OTHER
+                              || code == 307
+                              || code == 308) {
+                          String next = conn.getHeaderField("Location");
+                          conn.disconnect();
+                          if (next == null || next.isEmpty()) return null;
+                          url = new URL(url, next);
+                          continue;
+                      }
+                      return conn;
+                  }
+                  return null;
+              }
+
+              private String downloadString(String urlStr) {
+                  HttpURLConnection conn = null;
+                  try {
+                      conn = openFollowingRedirects(urlStr);
+                      if (conn == null || conn.getResponseCode() != 200) return null;
+                      try (InputStream is = conn.getInputStream()) {
+                          return readAllBytes(is);
+                      }
+                  } catch (Exception e) {
+                      return null;
+                  } finally {
+                      if (conn != null) conn.disconnect();
+                  }
+              }
+
+              private boolean downloadFile(String urlStr, File dest) {
+                  HttpURLConnection conn = null;
+                  try {
+                      conn = openFollowingRedirects(urlStr);
+                      if (conn == null || conn.getResponseCode() != 200) return false;
+                      try (InputStream is = conn.getInputStream();
+                           FileOutputStream fos = new FileOutputStream(dest)) {
+                          byte[] buf = new byte[8192];
+                          int n;
+                          while ((n = is.read(buf)) != -1) {
+                              fos.write(buf, 0, n);
+                          }
+                      }
+                      return dest.exists() && dest.length() > 0;
+                  } catch (Exception e) {
+                      return false;
+                  } finally {
+                      if (conn != null) conn.disconnect();
+                  }
+              }
+
+              private boolean unzipSafely(File zipFile, File targetDir) {
+                  try {
+                      if (!targetDir.exists()) targetDir.mkdirs();
+                      String targetCanonical = targetDir.getCanonicalPath() + File.separator;
+                      try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
+                          ZipEntry entry;
+                          byte[] buf = new byte[8192];
+                          while ((entry = zis.getNextEntry()) != null) {
+                              File out = new File(targetDir, entry.getName());
+                              String outCanonical = out.getCanonicalPath();
+                              if (!outCanonical.startsWith(targetCanonical)) {
+                                  return false;
+                              }
+                              if (entry.isDirectory()) {
+                                  out.mkdirs();
+                              } else {
+                                  File parent = out.getParentFile();
+                                  if (parent != null && !parent.exists()) parent.mkdirs();
+                                  try (FileOutputStream fos = new FileOutputStream(out)) {
+                                      int n;
+                                      while ((n = zis.read(buf)) != -1) {
+                                          fos.write(buf, 0, n);
+                                      }
+                                  }
+                              }
+                              zis.closeEntry();
+                          }
+                      }
+                      return true;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+
+              private void deleteRecursive(File file) {
+                  if (file == null || !file.exists()) return;
+                  if (file.isDirectory()) {
+                      File[] children = file.listFiles();
+                      if (children != null) {
+                          for (File child : children) deleteRecursive(child);
+                      }
+                  }
+                  file.delete();
+              }
+          }
+          JAVA_EOF
+
           if [ -f "../public/pwa-512x512.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26 || true
             for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
@@ -70,7 +426,7 @@ jobs:
             done
           fi
 
-      - name: Compilar APK con Gradle
+      - name: Compilar APK completo con Gradle
         run: |
           cd mobile-apk/android
           chmod +x gradlew
@@ -85,32 +441,40 @@ jobs:
           retention-days: 30
 
   build-windows-exe:
-    name: Compilar Windows (.EXE)
+    name: Compilar Windows Completo (.EXE + Auto-Update)
+    needs: build-update-bundle
     runs-on: windows-latest
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+
+      - name: Descargar Paquete de Actualización Web
+        uses: actions/download-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Update-Bundle
+          path: ota-bundle
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Preparar envoltorio Electron (.EXE)
+      - name: Preparar envoltorio Electron Offline + Auto-Update (.EXE)
         shell: bash
         env:
-          APP_URL: ${{ inputs.app_url || 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app' }}
+          APP_VERSION: ${{ needs.build-update-bundle.outputs.version }}
         run: |
-          mkdir -p win-exe
+          mkdir -p win-exe/bundled-www
+          powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'ota-bundle/Cisteks-Studio-Analysis-Update-Bundle.zip' -DestinationPath 'win-exe/bundled-www' -Force"
+
           node << 'EOF'
           const fs = require("fs");
           const path = require("path");
-          const appUrl = process.env.APP_URL;
           const hasIcon = fs.existsSync(path.join("public", "pwa-512x512.png"));
 
           const pkg = {
             name: "cisteks-studio-analysis",
-            version: "2.0.0",
+            version: process.env.APP_VERSION || "2.0.0",
             description: "Cisteks Studio Analysis Desktop",
             author: "Cisteks Studio",
             license: "MIT",
@@ -118,7 +482,7 @@ jobs:
             build: {
               appId: "com.cisteks.studio.analysis",
               productName: "Cisteks Studio Analysis",
-              files: ["main.js", "package.json"],
+              files: ["main.js", "package.json", "bundled-www/**/*"],
               win: {
                 target: ["portable"],
                 ...(hasIcon ? { icon: "../public/pwa-512x512.png" } : {})
@@ -130,9 +494,163 @@ jobs:
           };
 
           const mainJs = `const { app, BrowserWindow, shell } = require("electron");
-          const APP_URL = ${JSON.stringify(appUrl)};
+          const http = require("http");
+          const https = require("https");
+          const fs = require("fs");
+          const path = require("path");
+          const { execFile } = require("child_process");
 
-          function createWindow() {
+          const MIME_TYPES = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".webmanifest": "application/manifest+json; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".svg": "image/svg+xml",
+            ".ico": "image/x-icon",
+            ".woff": "font/woff",
+            ".woff2": "font/woff2"
+          };
+
+          function readJsonSafe(filePath) {
+            try {
+              if (!fs.existsSync(filePath)) return null;
+              return JSON.parse(fs.readFileSync(filePath, "utf8"));
+            } catch {
+              return null;
+            }
+          }
+
+          function resolveActiveWebRoot() {
+            const bundledDir = path.join(__dirname, "bundled-www");
+            const otaDir = path.join(app.getPath("userData"), "ota-www");
+            const bundledMeta = readJsonSafe(path.join(bundledDir, "ota-version.json"));
+            const otaMeta = readJsonSafe(path.join(otaDir, "ota-version.json"));
+            const bundledAtMs = bundledMeta?.builtAtMs || 0;
+            const otaAtMs = otaMeta?.builtAtMs || 0;
+
+            if (fs.existsSync(path.join(otaDir, "index.html")) && otaAtMs >= bundledAtMs && bundledAtMs > 0) {
+              return { dir: otaDir, meta: otaMeta };
+            }
+            return { dir: bundledDir, meta: bundledMeta };
+          }
+
+          let activeWebRoot = null;
+          let localServerUrl = "";
+
+          function startLocalStaticServer() {
+            activeWebRoot = resolveActiveWebRoot();
+            return new Promise((resolve) => {
+              const server = http.createServer((req, res) => {
+                const reqPath = (req.url || "/").split("?")[0].split("#")[0];
+                const safeRel = path.normalize(decodeURIComponent(reqPath)).replace(/^(\.\.[\/\\])+/, "");
+                let targetPath = path.join(activeWebRoot.dir, safeRel === "/" || safeRel === "\\\\" ? "index.html" : safeRel);
+                if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+                  targetPath = path.join(activeWebRoot.dir, "index.html");
+                }
+                const ext = path.extname(targetPath).toLowerCase();
+                res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+                fs.createReadStream(targetPath).pipe(res);
+              });
+              server.listen(0, "127.0.0.1", () => {
+                const addr = server.address();
+                localServerUrl = "http://localhost:" + addr.port;
+                resolve(localServerUrl);
+              });
+            });
+          }
+
+          function requestWithRedirects(targetUrl, hops = 0) {
+            return new Promise((resolve, reject) => {
+              if (hops > 6) return reject(new Error("Too many redirects"));
+              const lib = targetUrl.startsWith("https:") ? https : http;
+              const req = lib.get(targetUrl, { headers: { "User-Agent": "CisteksStudioAnalysis-OTA/2.0" }, timeout: 15000 }, (res) => {
+                if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                  res.resume();
+                  const nextUrl = new URL(res.headers.location, targetUrl).toString();
+                  return resolve(requestWithRedirects(nextUrl, hops + 1));
+                }
+                resolve(res);
+              });
+              req.on("error", reject);
+              req.on("timeout", () => { req.destroy(); reject(new Error("Timeout")); });
+            });
+          }
+
+          async function fetchText(targetUrl) {
+            const res = await requestWithRedirects(targetUrl);
+            if (res.statusCode !== 200) {
+              res.resume();
+              return null;
+            }
+            const chunks = [];
+            for await (const chunk of res) chunks.push(chunk);
+            return Buffer.concat(chunks).toString("utf8");
+          }
+
+          async function downloadToFile(targetUrl, destPath) {
+            const res = await requestWithRedirects(targetUrl);
+            if (res.statusCode !== 200) {
+              res.resume();
+              return false;
+            }
+            await new Promise((resolve, reject) => {
+              const out = fs.createWriteStream(destPath);
+              res.pipe(out);
+              out.on("finish", () => out.close(resolve));
+              out.on("error", reject);
+            });
+            return fs.existsSync(destPath) && fs.statSync(destPath).size > 0;
+          }
+
+          async function checkForOtaUpdate(win) {
+            try {
+              const meta = activeWebRoot?.meta;
+              if (!meta?.repo) return;
+              const versionUrl = "https://github.com/" + meta.repo + "/releases/download/latest/ota-version.json?t=" + Date.now();
+              const raw = await fetchText(versionUrl);
+              if (!raw) return;
+              const remote = JSON.parse(raw);
+              if (!remote?.buildId || remote.buildId === meta.buildId || (remote.builtAtMs || 0) <= (meta.builtAtMs || 0)) {
+                return;
+              }
+              const userData = app.getPath("userData");
+              const zipPath = path.join(userData, "ota-update.zip");
+              const tmpDir = path.join(userData, "ota-www-tmp");
+              const otaDir = path.join(userData, "ota-www");
+              const bundleUrl = "https://github.com/" + meta.repo + "/releases/download/latest/Cisteks-Studio-Analysis-Update-Bundle.zip?t=" + Date.now();
+
+              if (!(await downloadToFile(bundleUrl, zipPath))) return;
+              fs.rmSync(tmpDir, { recursive: true, force: true });
+              fs.mkdirSync(tmpDir, { recursive: true });
+
+              await new Promise((resolve, reject) => {
+                const psCmd = "Expand-Archive -LiteralPath '" + zipPath.replace(/'/g, "''") + "' -DestinationPath '" + tmpDir.replace(/'/g, "''") + "' -Force";
+                execFile("powershell.exe", ["-NoProfile", "-Command", psCmd], (err) => err ? reject(err) : resolve());
+              });
+              fs.rmSync(zipPath, { force: true });
+
+              if (!fs.existsSync(path.join(tmpDir, "index.html"))) {
+                fs.rmSync(tmpDir, { recursive: true, force: true });
+                return;
+              }
+              fs.rmSync(otaDir, { recursive: true, force: true });
+              fs.renameSync(tmpDir, otaDir);
+              activeWebRoot = resolveActiveWebRoot();
+
+              if (win && !win.isDestroyed()) {
+                win.reload();
+              }
+            } catch {
+              // Silencioso si no hay internet o actualización pendiente
+            }
+          }
+
+          async function createWindow() {
+            const url = await startLocalStaticServer();
             const win = new BrowserWindow({
               width: 1280,
               height: 840,
@@ -146,19 +664,20 @@ jobs:
               }
             });
 
-            win.webContents.setWindowOpenHandler(({ url }) => {
+            win.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
               if (
-                url.startsWith(APP_URL) ||
-                url.includes("accounts.google.com") ||
-                url.includes("firebaseapp.com")
+                nextUrl.startsWith(localServerUrl) ||
+                nextUrl.includes("accounts.google.com") ||
+                nextUrl.includes("firebaseapp.com")
               ) {
                 return { action: "allow" };
               }
-              shell.openExternal(url);
+              shell.openExternal(nextUrl);
               return { action: "deny" };
             });
 
-            win.loadURL(APP_URL);
+            await win.loadURL(url);
+            setTimeout(() => checkForOtaUpdate(win), 1800);
           }
 
           app.whenReady().then(createWindow);
@@ -184,3 +703,45 @@ jobs:
           name: Cisteks-Studio-Analysis-Windows-EXE
           path: win-exe/dist/Cisteks-Studio-Analysis.exe
           retention-days: 30
+
+  publish-latest-release:
+    name: Publicar Actualización Automática (Release latest)
+    needs: [build-update-bundle, build-android-apk, build-windows-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Descargar todos los binarios compilados
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Preparar archivos de Release
+        run: |
+          mkdir -p out-release
+          cp release-assets/Cisteks-Studio-Analysis-Update-Bundle/Cisteks-Studio-Analysis-Update-Bundle.zip out-release/
+          cp release-assets/Cisteks-Studio-Analysis-Update-Bundle/ota-version.json out-release/
+          cp release-assets/Cisteks-Studio-Analysis-Android-APK/Cisteks-Studio-Analysis.apk out-release/
+          cp release-assets/Cisteks-Studio-Analysis-Windows-EXE/Cisteks-Studio-Analysis.exe out-release/
+
+      - name: Publicar en GitHub Releases (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.build-update-bundle.outputs.version }}
+          BUILD_ID: ${{ needs.build-update-bundle.outputs.build_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f latest HEAD
+          git push -f origin latest
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --title "Cisteks Studio Analysis v${APP_VERSION} (Auto-Update)" \
+              --notes "Compilación automática (${BUILD_ID}). Incluye el archivo solo de actualización (Cisteks-Studio-Analysis-Update-Bundle.zip), el APK completo offline/auto-actualizable y el .EXE completo."
+            gh release upload latest out-release/* --clobber
+          else
+            gh release create latest out-release/* \
+              --title "Cisteks Studio Analysis v${APP_VERSION} (Auto-Update)" \
+              --notes "Compilación automática (${BUILD_ID}). Incluye el archivo solo de actualización (Cisteks-Studio-Analysis-Update-Bundle.zip), el APK completo offline/auto-actualizable y el .EXE completo."
+          fi

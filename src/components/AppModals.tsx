@@ -997,22 +997,40 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
           </div>
         </div>
 
-        {/* Compilación automática desde GitHub */}
-        <div className="bg-[#101822] border border-steam-blue/25 rounded-lg p-3 space-y-1 text-[11px] text-steam-muted leading-relaxed">
-          <div className="font-bold text-white">
-            ¿Usas GitHub? Compila el .APK y .EXE directo en la web
+        {/* Compilación y actualización automática desde GitHub */}
+        <div className="bg-[#101822] border border-steam-pos/30 rounded-lg p-3 space-y-1.5 text-[11px] text-steam-muted leading-relaxed">
+          <div className="font-bold text-white flex items-center justify-between gap-2">
+            <span>Auto-Actualización y Descargas en GitHub (APK, .EXE y OTA)</span>
+            {import.meta.env.VITE_APP_VERSION && (
+              <span className="px-1.5 py-0.5 rounded bg-steam-posBg/40 text-steam-pos border border-steam-pos/30 text-[10px] font-extrabold">
+                v{import.meta.env.VITE_APP_VERSION}
+              </span>
+            )}
           </div>
           <p>
-            El repositorio incluye{' '}
+            Cada cambio que subas a GitHub dispara{' '}
             <span className="text-steam-blue font-semibold">
               .github/workflows/build-apk-exe.yml
-            </span>
-            . Sube tus cambios a GitHub, entra a la pestaña{' '}
-            <strong className="text-white">Actions</strong> →{' '}
-            <strong className="text-white">Build Android APK &amp; Windows EXE</strong>{' '}
-            → <strong className="text-white">Run workflow</strong> y descarga ambos
-            archivos en la sección <strong className="text-white">Artifacts</strong>.
+            </span>{' '}
+            y publica automáticamente en{' '}
+            <strong className="text-white">Releases → latest</strong>:
           </p>
+          <ul className="list-disc pl-4 space-y-0.5 text-[10px]">
+            <li>
+              <strong className="text-white">Cisteks-Studio-Analysis.apk</strong>{' '}
+              (APK completo offline + auto-actualizable sin depender de preview)
+            </li>
+            <li>
+              <strong className="text-white">Cisteks-Studio-Analysis.exe</strong>{' '}
+              (EXE portátil offline + auto-actualizable)
+            </li>
+            <li>
+              <strong className="text-steam-blue">
+                Cisteks-Studio-Analysis-Update-Bundle.zip
+              </strong>{' '}
+              (archivo solo de actualización automática que descargan APK y EXE)
+            </li>
+          </ul>
         </div>
       </div>
     </div>

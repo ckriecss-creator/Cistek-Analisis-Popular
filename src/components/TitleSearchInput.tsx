@@ -15,6 +15,7 @@ import type {
   MediaSearchResult,
 } from '../types/review';
 import {buildWorkKey, getCategoryEmoji} from '../utils/reviewEngine';
+import {searchMediaDirectClient} from '../utils/clientMediaSearch';
 
 interface TitleSearchInputProps {
   value: string;
@@ -139,13 +140,23 @@ export const TitleSearchInput: React.FC<TitleSearchInputProps> = ({
       abortRef.current = controller;
       setLoading(true);
       try {
-        const res = await fetch(
-          `/api/search-media?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`,
-          {signal: controller.signal},
-        );
-        if (!res.ok) throw new Error('Search failed');
-        const data = await res.json();
-        const rows = Array.isArray(data?.results) ? data.results : [];
+        let rows: MediaSearchResult[] = [];
+        try {
+          const res = await fetch(
+            `/api/search-media?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`,
+            {signal: controller.signal},
+          );
+          const contentType = res.headers.get('content-type') || '';
+          if (res.ok && contentType.includes('application/json')) {
+            const data = await res.json();
+            rows = Array.isArray(data?.results) ? data.results : [];
+          } else {
+            rows = await searchMediaDirectClient(q, category, controller.signal);
+          }
+        } catch (innerErr) {
+          if ((innerErr as Error)?.name === 'AbortError') throw innerErr;
+          rows = await searchMediaDirectClient(q, category, controller.signal);
+        }
         setInternetResults(rows);
         setLastSearchedKey(searchKey);
       } catch (err) {
@@ -166,12 +177,21 @@ export const TitleSearchInput: React.FC<TitleSearchInputProps> = ({
     setIsOpen(true);
     setDeepLoading(true);
     try {
-      const res = await fetch(
-        `/api/search-media?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&deep=1`,
-      );
-      if (!res.ok) throw new Error('Deep search failed');
-      const data = await res.json();
-      const rows = Array.isArray(data?.results) ? data.results : [];
+      let rows: MediaSearchResult[] = [];
+      try {
+        const res = await fetch(
+          `/api/search-media?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&deep=1`,
+        );
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = await res.json();
+          rows = Array.isArray(data?.results) ? data.results : [];
+        } else {
+          rows = await searchMediaDirectClient(q, category);
+        }
+      } catch {
+        rows = await searchMediaDirectClient(q, category);
+      }
       setInternetResults(rows);
       setLastSearchedKey(`${category}::${q.toLowerCase()}`);
     } catch {
