@@ -7,6 +7,7 @@ import {
   Cloud,
   Copy,
   Download,
+  ExternalLink,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -21,6 +22,7 @@ import {
   MonitorSmartphone,
   PlusCircle,
   RefreshCw,
+  Share2,
   Smartphone,
   Sparkles,
   Trash2,
@@ -35,6 +37,12 @@ import {
   calculateMetricsForTab,
   getCategoryEmoji,
 } from '../utils/reviewEngine';
+import {
+  buildFacebookShareHref,
+  buildXShareHref,
+  resolveShareAppUrl,
+  SHARED_APP_URL,
+} from '../utils/socialShare';
 
 /* ========================================================================= */
 /* MODAL 1: PANTALLA DE BIENVENIDA + INICIO DE SESIÓN GOOGLE / MODO INVITADO */
@@ -448,6 +456,7 @@ interface ArchiveModalProps {
   onClose: () => void;
   onViewInHistory: () => void;
   onPublishRecord: (record: ReviewItem) => void;
+  onInstagramShare: (record: ReviewItem) => void;
 }
 
 export const ArchiveConfirmationModal: React.FC<ArchiveModalProps> = ({
@@ -456,6 +465,7 @@ export const ArchiveConfirmationModal: React.FC<ArchiveModalProps> = ({
   onClose,
   onViewInHistory,
   onPublishRecord,
+  onInstagramShare,
 }) => {
   if (!record) return null;
 
@@ -464,6 +474,19 @@ export const ArchiveConfirmationModal: React.FC<ArchiveModalProps> = ({
     m.score10 !== null
       ? `${m.score10.toFixed(1)} / 10 (${m.steamLabel})`
       : 'Sin puntaje aún';
+
+  const progressVerb =
+    record.category === 'Serie'
+      ? 'Aún continúas viendo la serie '
+      : record.category === 'Película'
+        ? 'Aún continúas viendo la película '
+        : record.category === 'Libro'
+          ? 'Aún continúas leyendo el libro '
+          : record.category === 'Página Web'
+            ? 'Aún continúas evaluando la página web '
+            : record.category === 'Tienda'
+              ? 'Aún continúas evaluando la tienda '
+              : 'Aún continúas jugando ';
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
@@ -495,19 +518,15 @@ export const ArchiveConfirmationModal: React.FC<ArchiveModalProps> = ({
               {isFinal ? (
                 <>
                   La obra{' '}
-                  <strong className="text-white">"{record.title}"</strong> se
-                  marcó como completada y quedó archivada en tu{' '}
+                  <strong className="text-white">&quot;{record.title}&quot;</strong>{' '}
+                  se marcó como completada y quedó archivada en tu{' '}
                   <strong className="text-steam-pos">Historial</strong>.
                 </>
               ) : (
                 <>
-                  {record.category === 'Serie'
-                    ? 'Aún continúas viendo la serie '
-                    : record.category === 'Película'
-                      ? 'Aún continúas viendo la película '
-                      : 'Aún continúas jugando '}
-                  <strong className="text-white">"{record.title}"</strong>. Tu
-                  avance se guardó en{' '}
+                  {progressVerb}
+                  <strong className="text-white">&quot;{record.title}&quot;</strong>.
+                  Tu avance se guardó en{' '}
                   <strong className="text-steam-warn">En Progreso</strong>.
                 </>
               )}
@@ -517,21 +536,54 @@ export const ArchiveConfirmationModal: React.FC<ArchiveModalProps> = ({
 
         <div className="bg-[#101822] border border-white/10 rounded-lg p-4 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-steam-muted">Obra archivada:</span>
+            <span className="text-steam-muted">Elemento archivado:</span>
             <span className="font-bold text-white truncate max-w-[260px]">
               {record.title} ({record.category})
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-steam-muted">Puntaje calculado:</span>
+            <span className="text-steam-muted">Análisis por Puntos Final:</span>
             <span className="font-extrabold text-steam-blue">{scoreText}</span>
           </div>
           <div className="pt-2 border-t border-white/10 flex items-center gap-2 text-steam-pos font-semibold">
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>
               Se cargó una nueva plantilla en blanco en esta pestaña para
-              analizar otra obra.
+              analizar otro título.
             </span>
+          </div>
+        </div>
+
+        {/* Compartir en redes */}
+        <div className="bg-[#101822]/90 border border-white/10 rounded-lg p-3 space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-steam-muted flex items-center gap-1.5">
+            <Share2 className="w-3.5 h-3.5 text-steam-blue" />
+            <span>Compartir resultado en redes sociales</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <a
+              href={buildFacebookShareHref(record)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2 px-2 rounded bg-[#1877F2]/20 hover:bg-[#1877F2] text-[#7fb5ff] hover:text-white border border-[#1877F2]/40 text-xs font-bold flex items-center justify-center gap-1 transition"
+            >
+              <span>Facebook</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => onInstagramShare(record)}
+              className="py-2 px-2 rounded bg-gradient-to-r from-[#833AB4]/30 via-[#FD1D1D]/25 to-[#F77737]/30 hover:from-[#833AB4] hover:to-[#F77737] text-pink-200 hover:text-white border border-pink-400/40 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
+            >
+              <span>Instagram</span>
+            </button>
+            <a
+              href={buildXShareHref(record)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-2 px-2 rounded bg-white/10 hover:bg-white text-white hover:text-[#12151a] border border-white/25 text-xs font-bold flex items-center justify-center gap-1 transition"
+            >
+              <span>X (Twitter)</span>
+            </a>
           </div>
         </div>
 
@@ -751,7 +803,7 @@ export const BackupHubModal: React.FC<BackupHubModalProps> = ({
 };
 
 /* ========================================================================= */
-/* MODAL 6: APP ANDROID / iOS / ESCRITORIO Y GENERADOR .EXE                  */
+/* MODAL 6: APP ANDROID (APK) / iOS / WINDOWS (.EXE) Y SERVIDOR COMPARTIDO   */
 /* ========================================================================= */
 interface ExeMobileModalProps {
   isOpen: boolean;
@@ -759,6 +811,7 @@ interface ExeMobileModalProps {
   onCopyCommand: (cmd: string) => void;
   onDownloadStandaloneHtml: () => void;
   onDownloadExeScript: () => void;
+  onDownloadApkScript: () => void;
 }
 
 export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
@@ -767,18 +820,20 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
   onCopyCommand,
   onDownloadStandaloneHtml,
   onDownloadExeScript,
+  onDownloadApkScript,
 }) => {
   const {isInstallable, isInstalled, install} = usePWAInstall();
 
   if (!isOpen) return null;
 
-  const appUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://tu-app.run.app';
-  const nativefierCmd = `npx nativefier "${appUrl}" --name "Cisteks Studio Analysis"`;
+  const sharedServerUrl = resolveShareAppUrl() || SHARED_APP_URL;
+  const nativefierCmd = `npx --yes nativefier "${sharedServerUrl}" --name "Cisteks Studio Analysis" --single-instance`;
+  const bubblewrapCmd = `npx --yes @bubblewrap/cli init --manifest="${sharedServerUrl}/manifest.webmanifest" && npx --yes @bubblewrap/cli build`;
+  const pwabuilderUrl = `https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(sharedServerUrl)}`;
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-steam-topbar border border-steam-cardLight rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-modal my-auto">
+      <div className="bg-steam-topbar border border-steam-cardLight rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-modal my-auto">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded bg-steam-blue/20 flex items-center justify-center">
@@ -786,10 +841,11 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-white text-sm uppercase tracking-wider">
-                Cisteks Studio Analysis — Android, iOS y .EXE
+                Cisteks Studio Analysis — APK, .EXE y Servidor Compartido
               </h3>
               <p className="text-[11px] text-steam-muted">
-                App instalable (PWA) + Sincronización Google + Paquete .EXE
+                Mismo historial y comunidad en Android, iOS y PC con soporte
+                offline automático.
               </p>
             </div>
           </div>
@@ -802,10 +858,38 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
           </button>
         </div>
 
-        {/* Android & iOS */}
+        {/* Servidor Compartido en la Nube */}
+        <div className="bg-[#101822] border border-steam-pos/30 rounded-lg p-3 space-y-1.5 text-xs">
+          <div className="font-bold text-steam-pos flex items-center gap-1.5">
+            <Cloud className="w-4 h-4" /> Servidor Compartido Multidispositivo
+          </div>
+          <p className="text-[11px] text-steam-muted leading-relaxed">
+            Tanto la app Android (APK / PWA) como el programa de Windows (.EXE)
+            se conectan al mismo servidor en la nube: donde inicies sesión con
+            Google tendrás todo tu historial, pestañas y modo offline con
+            auto-subida al reconectar.
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={sharedServerUrl}
+              className="flex-1 bg-steam-topbar border border-white/10 rounded px-2.5 py-1 text-[11px] text-steam-blue focus:outline-none select-all"
+            />
+            <button
+              type="button"
+              onClick={() => onCopyCommand(sharedServerUrl)}
+              className="px-2.5 py-1 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar text-[11px] font-bold transition cursor-pointer shrink-0"
+            >
+              Copiar URL
+            </button>
+          </div>
+        </div>
+
+        {/* Android APK & iOS */}
         <div className="bg-[#101822] border border-steam-blue/25 rounded-lg p-3.5 space-y-2.5 text-xs">
           <div className="font-bold text-steam-blue flex items-center gap-1.5">
-            <Smartphone className="w-4 h-4" /> App en Android e iPhone / iPad
+            <Smartphone className="w-4 h-4" /> Android (.APK / App Instalable) e iOS
           </div>
 
           {isInstalled ? (
@@ -814,59 +898,80 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
               <span>¡Ya estás ejecutando la App instalada!</span>
             </div>
           ) : (
-            <>
-              {isInstallable && (
-                <button
-                  type="button"
-                  onClick={install}
-                  className="btn-steam-green w-full py-2.5 px-3 rounded font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Instalar App en este dispositivo</span>
-                </button>
-              )}
-              <div className="space-y-1.5 text-steam-muted leading-relaxed">
-                <p>
-                  <strong className="text-white">Android (Chrome):</strong> Toca{' '}
-                  <span className="text-white font-semibold">
-                    Menú (⋮) → Instalar aplicación
-                  </span>{' '}
-                  (o "Agregar a pantalla principal"). Tendrá su propio ícono y funcionará offline.
-                </p>
-                <p>
-                  <strong className="text-white">iOS (Safari):</strong> Abre esta página en{' '}
-                  <span className="text-white font-semibold">Safari</span>, toca{' '}
-                  <span className="text-steam-blue font-semibold">Compartir (↑)</span> y elige{' '}
-                  <span className="text-steam-pos font-semibold">Agregar a inicio</span>.
-                </p>
-              </div>
-            </>
+            isInstallable && (
+              <button
+                type="button"
+                onClick={install}
+                className="btn-steam-green w-full py-2.5 px-3 rounded font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Instalar App Directa en este dispositivo</span>
+              </button>
+            )
           )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <a
+              href={pwabuilderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-steam-blue py-2.5 px-3 rounded font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Generar .APK Online (PWABuilder)</span>
+            </a>
+            <button
+              type="button"
+              onClick={onDownloadApkScript}
+              className="py-2.5 px-3 rounded bg-steam-card hover:bg-steam-cardLight text-steam-blue font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 border border-steam-blue/40 transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Descargar Creador .APK (.bat)</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <pre className="flex-1 bg-steam-topbar border border-steam-cardLight rounded p-2 text-[10px] text-steam-blue overflow-x-auto select-all">
+              {bubblewrapCmd}
+            </pre>
+            <button
+              type="button"
+              onClick={() => onCopyCommand(bubblewrapCmd)}
+              title="Copiar comando APK"
+              className="p-2 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar transition shrink-0 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="text-[11px] text-steam-muted leading-relaxed">
+            <strong className="text-white">Android Chrome:</strong> Menú (⋮) →{' '}
+            <span className="text-white font-semibold">Instalar aplicación</span>{' '}
+            (crea WebAPK nativo). <strong className="text-white">iOS Safari:</strong>{' '}
+            Compartir (↑) →{' '}
+            <span className="text-steam-pos font-semibold">Agregar a inicio</span>.
+          </div>
         </div>
 
         {/* Windows .EXE y Escritorio */}
         <div className="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-2.5 text-xs">
           <div className="font-bold text-steam-pos flex items-center gap-1.5">
-            <Monitor className="w-4 h-4" /> En Windows (.EXE / App de Escritorio)
+            <Monitor className="w-4 h-4" /> Windows (.EXE / App de Escritorio)
           </div>
-          <p className="text-steam-muted leading-relaxed">
-            <strong className="text-white">Opción Rápida (Sin instalar nada):</strong> En Chrome o Edge pulsa{' '}
-            <span className="text-white font-semibold">
-              Menú (⋮) → Enviar / Guardar y compartir → Instalar Cisteks Studio Analysis
-            </span>{' '}
-            para crear un acceso directo ejecutable en tu escritorio y menú Inicio.
-          </p>
-          <p className="text-steam-muted leading-relaxed">
-            <strong className="text-white">Crear archivo .EXE real (Nativefier):</strong> Con Node.js instalado en Windows, ejecuta:
+          <p className="text-[11px] text-steam-muted leading-relaxed">
+            Genera un archivo <strong className="text-white">.EXE</strong> real
+            en tu PC Windows conectado al servidor compartido (o usa{' '}
+            <span className="text-white font-semibold">PWABuilder</span> arriba
+            para paquete Windows MSIX/EXE directo sin consola).
           </p>
           <div className="flex items-center gap-2">
-            <pre className="flex-1 bg-steam-topbar border border-steam-cardLight rounded p-2 text-[11px] text-steam-blue overflow-x-auto select-all">
+            <pre className="flex-1 bg-steam-topbar border border-steam-cardLight rounded p-2 text-[10px] text-steam-blue overflow-x-auto select-all">
               {nativefierCmd}
             </pre>
             <button
               type="button"
               onClick={() => onCopyCommand(nativefierCmd)}
-              title="Copiar comando"
+              title="Copiar comando .EXE"
               className="p-2 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar transition shrink-0 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
@@ -876,7 +981,7 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
             <button
               type="button"
               onClick={onDownloadExeScript}
-              className="btn-steam-blue py-2.5 px-3 rounded font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow cursor-pointer"
+              className="btn-steam-green py-2.5 px-3 rounded font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Descargar Creador .EXE (.bat)</span>

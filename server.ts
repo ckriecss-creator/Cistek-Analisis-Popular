@@ -11,11 +11,25 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+type ServerMediaCategory =
+  | 'Videojuego'
+  | 'Película'
+  | 'Serie'
+  | 'Libro'
+  | 'Página Web'
+  | 'Tienda';
+
 interface ServerMediaResult {
   externalId: string;
-  source: 'steam' | 'tvmaze' | 'imdb' | 'wikipedia' | 'ai_search';
+  source:
+    | 'steam'
+    | 'tvmaze'
+    | 'imdb'
+    | 'openlibrary'
+    | 'wikipedia'
+    | 'ai_search';
   title: string;
-  category: 'Videojuego' | 'Película' | 'Serie';
+  category: ServerMediaCategory;
   platform: string;
   genre: string;
   releaseYear: string;
@@ -148,16 +162,59 @@ async function searchImdbSuggest(
   return results;
 }
 
+async function searchOpenLibraryBooks(q: string): Promise<ServerMediaResult[]> {
+  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6&fields=key,title,author_name,first_publish_year,cover_i,subject,publisher`;
+  const data = await fetchJsonWithTimeout(url, 3800);
+  const docs = Array.isArray(data?.docs) ? data.docs : [];
+  return docs
+    .filter((d: any) => d?.title)
+    .slice(0, 6)
+    .map((d: any) => {
+      const authors = Array.isArray(d.author_name)
+        ? d.author_name.slice(0, 2).join(', ')
+        : '';
+      const subjects = Array.isArray(d.subject)
+        ? d.subject.slice(0, 2).join(', ')
+        : '';
+      const publisher = Array.isArray(d.publisher)
+        ? String(d.publisher[0] || '')
+        : '';
+      const coverId = Number(d.cover_i);
+      return {
+        externalId: `ol_${String(d.key || d.title).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+        source: 'openlibrary' as const,
+        title: String(d.title || '').trim(),
+        category: 'Libro' as const,
+        platform: publisher || 'Libro Impreso / Digital',
+        genre: [authors, subjects].filter(Boolean).join(' · ').slice(0, 140),
+        releaseYear: d.first_publish_year ? String(d.first_publish_year) : '',
+        coverImage:
+          Number.isFinite(coverId) && coverId > 0
+            ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`
+            : '',
+        summary: authors
+          ? `Autor: ${authors}${subjects ? ` • Temas: ${subjects}` : ''}`
+          : '',
+      };
+    });
+}
+
 async function searchWikipediaMedia(
   q: string,
-  category: 'Videojuego' | 'Película' | 'Serie',
+  category: ServerMediaCategory,
 ): Promise<ServerMediaResult[]> {
   const hint =
     category === 'Videojuego'
       ? 'videojuego'
       : category === 'Película'
         ? 'pelicula'
-        : 'serie de television';
+        : category === 'Serie'
+          ? 'serie de television'
+          : category === 'Libro'
+            ? 'libro novela'
+            : category === 'Tienda'
+              ? 'comercio electronico tienda'
+              : 'sitio web plataforma';
   const url = `https://es.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(`${q} ${hint}`)}&gsrlimit=4&prop=pageimages|extracts&exintro=1&explaintext=1&exsentences=2&pithumbsize=320&format=json`;
   const data = await fetchJsonWithTimeout(url, 3500);
   const pagesObj = data?.query?.pages;
@@ -174,19 +231,29 @@ async function searchWikipediaMedia(
     .slice(0, 4)
     .map((p) => {
       const cleanTitle = String(p.title)
-        .replace(/\s*\((videojuego|película|serie de televisión|serie)\)\s*$/i, '')
+        .replace(
+          /\s*\((videojuego|película|serie de televisión|serie|novela|libro|sitio web|empresa)\)\s*$/i,
+          '',
+        )
         .trim();
+      const defaultPlatform =
+        category === 'Videojuego'
+          ? 'Multiplataforma / Consola / PC'
+          : category === 'Película'
+            ? 'Cine / Streaming'
+            : category === 'Serie'
+              ? 'Streaming / TV'
+              : category === 'Libro'
+                ? 'Libro / Editorial'
+                : category === 'Tienda'
+                  ? 'Tienda Online / Física'
+                  : 'Web / Navegador';
       return {
         externalId: `wiki_${p.pageid}`,
         source: 'wikipedia' as const,
         title: cleanTitle,
         category,
-        platform:
-          category === 'Videojuego'
-            ? 'Multiplataforma / Consola / PC'
-            : category === 'Película'
-              ? 'Cine / Streaming'
-              : 'Streaming / TV',
+        platform: defaultPlatform,
         genre: '',
         releaseYear: '',
         coverImage: String(p?.thumbnail?.source || ''),
@@ -197,7 +264,7 @@ async function searchWikipediaMedia(
 
 async function searchWithGeminiGrounding(
   q: string,
-  category: 'Videojuego' | 'Película' | 'Serie' | 'ALL',
+  category: ServerMediaCategory | 'ALL',
 ): Promise<ServerMediaResult[]> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return [];
@@ -208,16 +275,22 @@ async function searchWithGeminiGrounding(
     });
     const catHint =
       category === 'ALL'
-        ? 'videojuegos, películas o series'
+        ? 'videojuegos, películas, series, libros, páginas web o tiendas'
         : category === 'Videojuego'
           ? 'videojuegos'
           : category === 'Película'
             ? 'películas'
-            : 'series';
+            : category === 'Serie'
+              ? 'series'
+              : category === 'Libro'
+                ? 'libros'
+                : category === 'Tienda'
+                  ? 'tiendas físicas o en línea'
+                  : 'páginas web o plataformas digitales';
 
     const interaction = await ai.interactions.create({
       model: 'gemini-4-hydrogen',
-      input: `Busca en internet obras reales (${catHint}) que coincidan con "${q}". Devuelve EXCLUSIVAMENTE un arreglo JSON válido (máximo 4 elementos, sin texto adicional) donde cada objeto tenga: title (nombre oficial), category ("Videojuego" | "Película" | "Serie"), platform (consolas/PC o plataforma de streaming/cine), genre (género y estudio), releaseYear (año en 4 dígitos), summary (resumen breve en español de 1 oración).`,
+      input: `Busca en internet obras, sitios o tiendas reales (${catHint}) que coincidan con "${q}". Devuelve EXCLUSIVAMENTE un arreglo JSON válido (máximo 4 elementos, sin texto adicional) donde cada objeto tenga: title (nombre oficial), category ("Videojuego" | "Película" | "Serie" | "Libro" | "Página Web" | "Tienda"), platform (plataforma, editorial, dominio web o ubicación), genre (género, categoría o estudio/autor), releaseYear (año en 4 dígitos o vacío), summary (resumen breve en español de 1 oración).`,
       tools: [{type: 'google_search'}],
       store: false,
     });
@@ -231,10 +304,16 @@ async function searchWithGeminiGrounding(
       .filter((item) => item && typeof item.title === 'string' && item.title.trim())
       .slice(0, 4)
       .map((item, idx) => {
-        const cat =
-          item.category === 'Película' || item.category === 'Serie'
+        const cat: ServerMediaCategory =
+          item.category === 'Película' ||
+          item.category === 'Serie' ||
+          item.category === 'Libro' ||
+          item.category === 'Página Web' ||
+          item.category === 'Tienda'
             ? item.category
-            : 'Videojuego';
+            : category === 'ALL'
+              ? 'Videojuego'
+              : category;
         return {
           externalId: `ai_${Date.now()}_${idx}`,
           source: 'ai_search' as const,
@@ -260,8 +339,13 @@ async function startServer() {
     const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
     const rawCat =
       typeof req.query?.category === 'string' ? req.query.category : 'Videojuego';
-    const category: 'Videojuego' | 'Película' | 'Serie' | 'ALL' =
-      rawCat === 'Película' || rawCat === 'Serie' || rawCat === 'ALL'
+    const category: ServerMediaCategory | 'ALL' =
+      rawCat === 'Película' ||
+      rawCat === 'Serie' ||
+      rawCat === 'Libro' ||
+      rawCat === 'Página Web' ||
+      rawCat === 'Tienda' ||
+      rawCat === 'ALL'
         ? rawCat
         : 'Videojuego';
     const deep = req.query?.deep === '1';
@@ -293,13 +377,42 @@ async function startServer() {
           searchImdbSuggest(q, 'Serie'),
         ]);
         combined = [...tvmaze, ...imdb];
+      } else if (category === 'Libro') {
+        const [books, wiki] = await Promise.all([
+          searchOpenLibraryBooks(q),
+          searchWikipediaMedia(q, 'Libro'),
+        ]);
+        combined = [...books, ...wiki];
+      } else if (category === 'Página Web' || category === 'Tienda') {
+        const wiki = await searchWikipediaMedia(q, category);
+        combined = [...wiki];
+        // Si el usuario escribe un dominio web directo (ej. amazon.com, github.com)
+        const cleanDomain = q
+          .replace(/^https?:\/\//i, '')
+          .replace(/^www\./i, '')
+          .split('/')[0]
+          .trim();
+        if (/^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}$/.test(cleanDomain)) {
+          combined.unshift({
+            externalId: `web_${cleanDomain.toLowerCase()}`,
+            source: 'ai_search',
+            title: cleanDomain,
+            category,
+            platform: `https://${cleanDomain}`,
+            genre: category === 'Tienda' ? 'Tienda Online' : 'Sitio Web',
+            releaseYear: '',
+            coverImage: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=128`,
+            summary: `${category} oficial en https://${cleanDomain}`,
+          });
+        }
       } else {
-        const [steam, tvmaze, imdb] = await Promise.all([
+        const [steam, tvmaze, imdb, books] = await Promise.all([
           searchSteamGames(q),
           searchTvMazeSeries(q),
           searchImdbSuggest(q, 'ALL'),
+          searchOpenLibraryBooks(q),
         ]);
-        combined = [...steam, ...tvmaze, ...imdb];
+        combined = [...steam, ...tvmaze, ...imdb, ...books];
       }
 
       // Deduplicar por título normalizado + categoría conservando el más completo
@@ -424,9 +537,30 @@ async function startServer() {
   if (!isProduction) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
+      plugins: [
+        {
+          name: 'disable-hmr-websocket-client',
+          enforce: 'post',
+          transform(code, id) {
+            if (
+              id.includes('vite/dist/client/client') ||
+              id.includes('@vite/client')
+            ) {
+              const patched = code.replace(
+                /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+                'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });',
+              );
+              if (patched !== code) {
+                return {code: patched, map: null};
+              }
+            }
+          },
+        },
+      ],
       server: {
         middlewareMode: true,
         hmr: false,
+        ws: false,
         watch: null,
       },
       appType: 'spa',

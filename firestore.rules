@@ -71,7 +71,7 @@ service cloud.firestore {
         && data.id is string && data.id == reviewId && isValidId(data.id)
         && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
         && data.title is string && data.title.size() <= 250
-        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.category in ['Videojuego', 'Película', 'Serie', 'Libro', 'Página Web', 'Tienda']
         && data.platform is string && data.platform.size() <= 150
         && data.genre is string && data.genre.size() <= 150
         && data.duration is string && data.duration.size() <= 150
@@ -125,7 +125,7 @@ service cloud.firestore {
         && data.authorPhotoURL is string && data.authorPhotoURL.size() <= 500
         && data.workKey is string && data.workKey.size() >= 1 && data.workKey.size() <= 280
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
-        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.category in ['Videojuego', 'Película', 'Serie', 'Libro', 'Página Web', 'Tienda']
         && data.platform is string && data.platform.size() <= 150
         && data.genre is string && data.genre.size() <= 150
         && data.duration is string && data.duration.size() <= 150
@@ -158,7 +158,7 @@ service cloud.firestore {
         && data.id is string && data.id == profileId && isValidId(data.id)
         && data.workKey is string && data.workKey.size() >= 1 && data.workKey.size() <= 280
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
-        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.category in ['Videojuego', 'Película', 'Serie', 'Libro', 'Página Web', 'Tienda']
         && data.platform is string && data.platform.size() <= 150
         && data.genre is string && data.genre.size() <= 150
         && data.releaseYear is string && data.releaseYear.size() <= 20

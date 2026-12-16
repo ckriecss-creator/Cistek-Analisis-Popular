@@ -35,8 +35,18 @@ const SOURCE_LABELS: Record<MediaSearchResult['source'], string> = {
   steam: 'Steam',
   tvmaze: 'TVMaze',
   imdb: 'IMDb',
+  openlibrary: 'OpenLibrary',
   wikipedia: 'Wikipedia',
   ai_search: 'Web IA',
+};
+
+const CATEGORY_PLACEHOLDERS: Record<MediaCategory, string> = {
+  Videojuego: 'Ej. Elden Ring, Hollow Knight, Hades II...',
+  Película: 'Ej. Dune: Parte Dos, Interstellar, Parasite...',
+  Serie: 'Ej. Severance, Breaking Bad, Arcane...',
+  Libro: 'Ej. El Imperio Final, Dune, 1984...',
+  'Página Web': 'Ej. Wikipedia, Notion, GitHub, Reddit...',
+  Tienda: 'Ej. Amazon, Mercado Libre, Steam Store, AliExpress...',
 };
 
 export const TitleSearchInput: React.FC<TitleSearchInputProps> = ({
@@ -237,7 +247,10 @@ export const TitleSearchInput: React.FC<TitleSearchInputProps> = ({
             }
           }}
           onBlur={onBlurTitle}
-          placeholder="Ej. Elden Ring, Severance, Dune: Parte Dos..."
+          placeholder={
+            CATEGORY_PLACEHOLDERS[category] ||
+            'Escribe un título, libro, tienda o página web...'
+          }
           autoComplete="off"
           className="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded pl-3.5 pr-16 py-2.5 text-sm text-white placeholder-steam-muted/50 focus:outline-none transition"
         />

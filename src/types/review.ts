@@ -1,4 +1,11 @@
-export type MediaCategory = 'Videojuego' | 'Película' | 'Serie';
+export type MediaCategory =
+  | 'Videojuego'
+  | 'Película'
+  | 'Serie'
+  | 'Libro'
+  | 'Página Web'
+  | 'Tienda';
+
 export type GenerationMode = 'manual' | 'ai' | 'hybrid';
 
 export interface SessionLog {
@@ -60,6 +67,12 @@ export interface WorkspaceState {
 export interface CalculatedMetrics {
   posSum: number;
   negSum: number;
+  pointsPosSum: number;
+  pointsNegSum: number;
+  sectionsPosSum: number;
+  sectionsNegSum: number;
+  ratedSectionsCount: number;
+  sectionsAvg5: number | null;
   totalWeight: number;
   posPercent: number;
   negPercent: number;
@@ -74,7 +87,14 @@ export type AuthChoiceMode = 'pending' | 'guest' | 'google';
 
 export interface MediaSearchResult {
   externalId: string;
-  source: 'steam' | 'tvmaze' | 'imdb' | 'wikipedia' | 'ai_search' | 'community';
+  source:
+    | 'steam'
+    | 'tvmaze'
+    | 'imdb'
+    | 'openlibrary'
+    | 'wikipedia'
+    | 'ai_search'
+    | 'community';
   title: string;
   category: MediaCategory;
   platform: string;

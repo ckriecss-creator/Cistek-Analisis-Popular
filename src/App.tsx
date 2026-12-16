@@ -28,6 +28,7 @@ import {
   PenTool,
   Plus,
   PlusCircle,
+  Share2,
   ShieldCheck,
   Sparkles,
   ThumbsDown,
@@ -43,9 +44,17 @@ import {auth, signInWithGoogle, signOutGoogle} from './firebase';
 import {
   deleteCommunityPost,
   deleteReviewFromCloud,
+  enqueueOfflineCommunityPublish,
+  enqueueOfflineReviewDelete,
+  enqueueOfflineReviewUpsert,
+  enqueueOfflineWorkProfile,
+  enqueueOfflineWorkspace,
   ensureUserProfile,
   ensureWorkProfileInCloud,
   fetchUserReviewsOnce,
+  flushOfflineSyncQueue,
+  getOfflineQueueCount,
+  isOfflineOrNetworkError,
   loadUserWorkspaceFromCloud,
   markTutorialCompletedInCloud,
   publishReviewToCommunity,
@@ -77,12 +86,18 @@ import {
   createBlankReviewObject,
   createSectionsFromPreset,
   getCategoryEmoji,
+  getPresetSectionsForCategory,
   normalizeReviewItem,
-  PRESET_SECTIONS_GAME,
-  PRESET_SECTIONS_MEDIA,
   STORAGE_KEYS,
   tabHasUserContent,
 } from './utils/reviewEngine';
+import {
+  buildFacebookShareHref,
+  buildSocialShareCaption,
+  buildXShareHref,
+  downloadInstagramScoreCard,
+  resolveShareAppUrl,
+} from './utils/socialShare';
 import {
   ArchiveConfirmationModal,
   BackupHubModal,
@@ -193,6 +208,10 @@ function DashboardApp() {
     'Guardado automático · Listo',
   );
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() =>
+    getOfflineQueueCount(),
+  );
+  const [isSyncingPending, setIsSyncingPending] = useState(false);
 
   // Inputs temporales de formularios
   const [sessionProgressTag, setSessionProgressTag] = useState('');
@@ -278,10 +297,42 @@ function DashboardApp() {
   );
 
   // ==========================================
-  // PERSISTENCIA LOCAL + SINCRONIZACIÓN GOOGLE
+  // PERSISTENCIA LOCAL + SINCRONIZACIÓN GOOGLE + COLA OFFLINE
   // ==========================================
+  const runPendingQueueFlush = useCallback(
+    async (firebaseUser: User) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const before = getOfflineQueueCount();
+      if (before === 0) return;
+
+      setIsSyncingPending(true);
+      try {
+        const res = await flushOfflineSyncQueue(firebaseUser);
+        setPendingSyncCount(res.remainingCount);
+        if (res.syncedCount > 0) {
+          showToast(
+            `Conexión recuperada: ${res.syncedCount} ${res.syncedCount === 1 ? 'cambio subido' : 'cambios subidos'} a tu cuenta Google.`,
+            'success',
+          );
+        }
+      } finally {
+        setIsSyncingPending(false);
+      }
+    },
+    [showToast],
+  );
+
   const syncTabToCloud = useCallback(
     async (uid: string, tab: ReviewItem, ws: WorkspaceState) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        enqueueOfflineWorkspace(ws);
+        if (tabHasUserContent(tab)) {
+          enqueueOfflineReviewUpsert(tab);
+        }
+        setPendingSyncCount(getOfflineQueueCount());
+        return;
+      }
+
       setCloudSyncing(true);
       try {
         const wsPayloadHash = JSON.stringify(ws);
@@ -298,6 +349,13 @@ function DashboardApp() {
         }
       } catch (err) {
         console.error('Error syncing to Google Cloud:', err);
+        if (isOfflineOrNetworkError(err)) {
+          enqueueOfflineWorkspace(ws);
+          if (tabHasUserContent(tab)) {
+            enqueueOfflineReviewUpsert(tab);
+          }
+          setPendingSyncCount(getOfflineQueueCount());
+        }
       } finally {
         setCloudSyncing(false);
       }
@@ -327,7 +385,7 @@ function DashboardApp() {
         activeTabIndex: safeIdx,
       };
 
-      // 1. LocalStorage (rápido y respaldo offline)
+      // 1. LocalStorage (siempre actualizado para soporte offline inmediato)
       try {
         localStorage.setItem(
           STORAGE_KEYS.WORKSPACE,
@@ -355,28 +413,30 @@ function DashboardApp() {
             idx >= 0
               ? prev.map((item, i) => (i === idx ? record : item))
               : [record, ...prev];
-          if (!user) {
-            try {
-              localStorage.setItem(
-                STORAGE_KEYS.REVIEWS_DB,
-                JSON.stringify(nextDb),
-              );
-            } catch {
-              // ignore
-            }
+          try {
+            localStorage.setItem(
+              STORAGE_KEYS.REVIEWS_DB,
+              JSON.stringify(nextDb),
+            );
+          } catch {
+            // ignore
           }
           return nextDb;
         });
       }
 
       const timeStr = new Date().toTimeString().split(' ')[0];
+      const isCurrentlyOffline =
+        typeof navigator !== 'undefined' && !navigator.onLine;
       setAutosaveTimeText(
-        user
-          ? `Sincronizado Google · ${timeStr}`
-          : `Guardado automático · ${timeStr}`,
+        isCurrentlyOffline
+          ? `Guardado offline · ${timeStr}`
+          : user
+            ? `Sincronizado Google · ${timeStr}`
+            : `Guardado automático · ${timeStr}`,
       );
 
-      // 2. Sincronización en la nube si inició sesión con Google
+      // 2. Sincronización en la nube (o encolado offline automático) si inició sesión con Google
       if (user) {
         if (cloudDebounceRef.current) {
           clearTimeout(cloudDebounceRef.current);
@@ -392,6 +452,17 @@ function DashboardApp() {
     },
     [user, syncTabToCloud],
   );
+
+  // Al recuperar internet, subir automáticamente todo lo registrado offline
+  useEffect(() => {
+    const handleOnlineReconnect = () => {
+      if (user) {
+        runPendingQueueFlush(user);
+      }
+    };
+    window.addEventListener('online', handleOnlineReconnect);
+    return () => window.removeEventListener('online', handleOnlineReconnect);
+  }, [user, runPendingQueueFlush]);
 
   // Firebase Auth listener + Guest-to-Google merge
   useEffect(() => {
@@ -409,6 +480,9 @@ function DashboardApp() {
       if (firebaseUser) {
         setAuthMode('google');
         try {
+          // Primero subir cualquier cambio pendiente guardado offline
+          await runPendingQueueFlush(firebaseUser);
+
           const localBackup =
             localStorage.getItem(STORAGE_KEYS.LAST_BACKUP) ||
             localStorage.getItem(STORAGE_KEYS.LEGACY_LAST_BACKUP) ||
@@ -419,7 +493,7 @@ function DashboardApp() {
           }
           setCloudTutorialCompleted(profileRes.tutorialCompleted);
 
-          // Combinar reseñas locales de invitado con la cuenta de Google para no perder nada
+          // Combinar reseñas locales con la cuenta de Google para no perder nada
           const cloudExisting = await fetchUserReviewsOnce(firebaseUser.uid);
           const cloudIds = new Set(cloudExisting.map((r) => r.id));
           const localGuestDb = readLocalReviewsDb();
@@ -454,6 +528,14 @@ function DashboardApp() {
             firebaseUser.uid,
             (cloudReviews) => {
               setReviewsDb(cloudReviews);
+              try {
+                localStorage.setItem(
+                  STORAGE_KEYS.REVIEWS_DB,
+                  JSON.stringify(cloudReviews),
+                );
+              } catch {
+                // ignore
+              }
               cloudReviews.forEach((r) => {
                 lastCloudReviewHashMapRef.current.set(r.id, JSON.stringify(r));
               });
@@ -464,6 +546,7 @@ function DashboardApp() {
           );
         } catch (err) {
           console.error('Error initializing Google user data:', err);
+          setReviewsDb(readLocalReviewsDb());
         }
       } else {
         setCloudTutorialCompleted(null);
@@ -475,7 +558,7 @@ function DashboardApp() {
       unsubAuth();
       if (unsubReviews) unsubReviews();
     };
-  }, []);
+  }, [runPendingQueueFlush]);
 
   // Suscripción en tiempo real al Servidor Comunitario (reseñas y perfiles canónicos)
   useEffect(() => {
@@ -706,13 +789,23 @@ function DashboardApp() {
     if (purgeFromDb && targetTab) {
       setReviewsDb((prev) => {
         const next = prev.filter((item) => item.id !== targetTab.id);
-        if (!user) {
+        try {
           localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(next));
+        } catch {
+          // ignore
         }
         return next;
       });
       if (user) {
-        deleteReviewFromCloud(user.uid, targetTab.id).catch(console.error);
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setPendingSyncCount(enqueueOfflineReviewDelete(targetTab.id));
+        } else {
+          deleteReviewFromCloud(user.uid, targetTab.id).catch((err) => {
+            if (isOfflineOrNetworkError(err)) {
+              setPendingSyncCount(enqueueOfflineReviewDelete(targetTab.id));
+            }
+          });
+        }
       }
     }
 
@@ -790,18 +883,26 @@ function DashboardApp() {
         idx >= 0
           ? prev.map((item, i) => (i === idx ? record : item))
           : [record, ...prev];
-      if (!user) {
-        try {
-          localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
+      try {
+        localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(next));
+      } catch {
+        // ignore
       }
       return next;
     });
 
     if (user) {
-      await saveReviewToCloud(user.uid, record);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setPendingSyncCount(enqueueOfflineReviewUpsert(record));
+      } else {
+        try {
+          await saveReviewToCloud(user.uid, record);
+        } catch (err) {
+          if (isOfflineOrNetworkError(err)) {
+            setPendingSyncCount(enqueueOfflineReviewUpsert(record));
+          }
+        }
+      }
     }
 
     return record;
@@ -849,13 +950,23 @@ function DashboardApp() {
       const targetId = activeTab.id;
       setReviewsDb((prev) => {
         const next = prev.filter((item) => item.id !== targetId);
-        if (!user) {
+        try {
           localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(next));
+        } catch {
+          // ignore
         }
         return next;
       });
       if (user) {
-        deleteReviewFromCloud(user.uid, targetId).catch(console.error);
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setPendingSyncCount(enqueueOfflineReviewDelete(targetId));
+        } else {
+          deleteReviewFromCloud(user.uid, targetId).catch((err) => {
+            if (isOfflineOrNetworkError(err)) {
+              setPendingSyncCount(enqueueOfflineReviewDelete(targetId));
+            }
+          });
+        }
       }
 
       const nextTabs = workspace.tabs.map((t, i) =>
@@ -887,11 +998,7 @@ function DashboardApp() {
         );
         const nextSections =
           allEmpty && tab.category !== category
-            ? createSectionsFromPreset(
-                category === 'Videojuego'
-                  ? PRESET_SECTIONS_GAME
-                  : PRESET_SECTIONS_MEDIA,
-              )
+            ? createSectionsFromPreset(getPresetSectionsForCategory(category))
             : tab.sections;
         return {...tab, category, sections: nextSections};
       },
@@ -1011,17 +1118,13 @@ function DashboardApp() {
     else setInputNegText('');
   };
 
-  const handleApplySectionPreset = (type: 'game' | 'media') => {
-    const preset =
-      type === 'media' ? PRESET_SECTIONS_MEDIA : PRESET_SECTIONS_GAME;
+  const handleApplySectionPreset = (category: MediaCategory) => {
+    const preset = getPresetSectionsForCategory(category);
     updateActiveTab(
       (tab) => ({...tab, sections: createSectionsFromPreset(preset)}),
       {immediateCloud: true},
     );
-    showToast(
-      `Plantilla de ${type === 'media' ? 'Cine/Series' : 'Videojuegos'} cargada.`,
-      'info',
-    );
+    showToast(`Plantilla de ${category} cargada.`, 'info');
   };
 
   const handleAddCustomSection = (e: React.FormEvent) => {
@@ -1113,7 +1216,7 @@ DATOS DE LA OBRA:
 - Categoría: ${activeTab.category}
 - Estado: ${activeTab.isCompleted ? 'RESEÑA FINAL COMPLETADA (obra terminada al 100%)' : 'IMPRESIONES HASTA EL MOMENTO (obra aún en progreso/sin terminar; acláralo en el texto)'}
 - Progreso: ${activeTab.duration || 'No especificado'}
-- Puntuación Steam Ponderada: ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin puntos'} (${metrics.posPercent}% positivo vs ${metrics.negPercent}% negativo - ${metrics.steamLabel})
+- Puntuación en Análisis por Puntos Final: ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin puntos'} (${metrics.posPercent}% positivo vs ${metrics.negPercent}% negativo - ${metrics.steamLabel})
 
 APARTADOS DETALLADOS DEL USUARIO:
 ${activeTab.sections.filter((s) => (s.content || '').trim() || s.rating).map((s) => `- ${s.title}${s.rating ? ' (' + s.rating + '/5)' : ''}: ${s.content}`).join('\n') || 'Ninguno'}
@@ -1233,10 +1336,40 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     copyToClipboard(text);
     showToast(
       format === 'bbcode'
-        ? '¡Reseña copiada en BBCode Steam!'
+        ? '¡Reseña copiada en BBCode!'
         : '¡Reseña copiada en Texto Limpio!',
       'success',
     );
+  };
+
+  const handleInstagramShare = (review: ReviewItem) => {
+    const caption = buildSocialShareCaption(review);
+    copyToClipboard(caption);
+    const createdCard = downloadInstagramScoreCard(review);
+    showToast(
+      createdCard
+        ? 'Imagen de calificación descargada y texto copiado para publicar en Instagram.'
+        : 'Texto copiado al portapapeles para compartir en Instagram.',
+      'success',
+    );
+  };
+
+  const handleNativeSocialShare = async (review: ReviewItem) => {
+    const caption = buildSocialShareCaption(review);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${review.title || review.category} — Cisteks Studio Analysis`,
+          text: caption,
+          url: resolveShareAppUrl(),
+        });
+        return;
+      } catch {
+        // Usuario canceló o navegador bloqueó share nativo
+      }
+    }
+    copyToClipboard(`${caption}\n${resolveShareAppUrl()}`);
+    showToast('Resumen y enlace copiados para compartir.', 'success');
   };
 
   // ==========================================
@@ -1280,13 +1413,25 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
   const handleDeleteHistoryItem = async (workId: string) => {
     setReviewsDb((prev) => {
       const next = prev.filter((w) => w.id !== workId);
-      if (!user) {
+      try {
         localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(next));
+      } catch {
+        // ignore
       }
       return next;
     });
     if (user) {
-      await deleteReviewFromCloud(user.uid, workId);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setPendingSyncCount(enqueueOfflineReviewDelete(workId));
+      } else {
+        try {
+          await deleteReviewFromCloud(user.uid, workId);
+        } catch (err) {
+          if (isOfflineOrNetworkError(err)) {
+            setPendingSyncCount(enqueueOfflineReviewDelete(workId));
+          }
+        }
+      }
     }
     showToast('Obra eliminada del historial.', 'warning');
   };
@@ -1315,9 +1460,7 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
         const nextSections =
           allEmpty && tab.category !== targetCategory
             ? createSectionsFromPreset(
-                targetCategory === 'Videojuego'
-                  ? PRESET_SECTIONS_GAME
-                  : PRESET_SECTIONS_MEDIA,
+                getPresetSectionsForCategory(targetCategory),
               )
             : tab.sections;
         return {
@@ -1380,44 +1523,56 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     }
 
     if (user) {
-      try {
-        const {profile, created} = await ensureWorkProfileInCloud(user, {
-          title: item.title,
-          category: targetCategory,
-          platform: resolvedPlatform,
-          genre: resolvedGenre,
-          releaseYear: resolvedYear,
-          coverImage: resolvedCover,
-          summary: resolvedSummary,
-          source: item.source,
-          externalId: item.externalId,
-          workKey,
-        });
-
-        updateActiveTab(
-          (tab) =>
-            tab.id === currentTabId
-              ? {
-                  ...tab,
-                  workProfileId: profile.id,
-                  workKey: profile.workKey,
-                }
-              : tab,
-          {immediateCloud: true},
-        );
-
+      const profilePayload = {
+        title: item.title,
+        category: targetCategory,
+        platform: resolvedPlatform,
+        genre: resolvedGenre,
+        releaseYear: resolvedYear,
+        coverImage: resolvedCover,
+        summary: resolvedSummary,
+        source: item.source,
+        externalId: item.externalId,
+        workKey,
+      };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setPendingSyncCount(enqueueOfflineWorkProfile(profilePayload));
         showToast(
-          created
-            ? `Perfil comunitario creado para "${profile.title}". Las calificaciones se sumarán en su ficha.`
-            : `Perfil comunitario vinculado: "${profile.title}".`,
-          'success',
-        );
-      } catch (err) {
-        console.error('Error ensuring work profile:', err);
-        showToast(
-          `Ficha completada para "${item.title}".`,
+          `Ficha completada offline para "${item.title}". Se sincronizará al volver internet.`,
           'info',
         );
+      } else {
+        try {
+          const {profile, created} = await ensureWorkProfileInCloud(
+            user,
+            profilePayload,
+          );
+
+          updateActiveTab(
+            (tab) =>
+              tab.id === currentTabId
+                ? {
+                    ...tab,
+                    workProfileId: profile.id,
+                    workKey: profile.workKey,
+                  }
+                : tab,
+            {immediateCloud: true},
+          );
+
+          showToast(
+            created
+              ? `Perfil comunitario creado para "${profile.title}". Las calificaciones se sumarán en su ficha.`
+              : `Perfil comunitario vinculado: "${profile.title}".`,
+            'success',
+          );
+        } catch (err) {
+          console.error('Error ensuring work profile:', err);
+          if (isOfflineOrNetworkError(err)) {
+            setPendingSyncCount(enqueueOfflineWorkProfile(profilePayload));
+          }
+          showToast(`Ficha completada para "${item.title}".`, 'info');
+        }
       }
     } else {
       showToast(
@@ -1525,6 +1680,16 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
       );
       return;
     }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setPendingSyncCount(enqueueOfflineCommunityPublish(reviewToPublish));
+      showToast(
+        `Sin conexión: "${reviewToPublish.title || reviewToPublish.category}" quedó en cola y se publicará automáticamente al volver internet.`,
+        'info',
+      );
+      return;
+    }
+
     setPublishingCommunity(true);
     try {
       await publishReviewToCommunity(user, reviewToPublish);
@@ -1539,7 +1704,15 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
       setShowCommunityModal(true);
     } catch (err) {
       console.error('Error publishing to community:', err);
-      showToast('No se pudo publicar en el servidor comunitario.', 'error');
+      if (isOfflineOrNetworkError(err)) {
+        setPendingSyncCount(enqueueOfflineCommunityPublish(reviewToPublish));
+        showToast(
+          'Sin red detectada: la publicación se enviará al recuperar conexión.',
+          'warning',
+        );
+      } else {
+        showToast('No se pudo publicar en el servidor comunitario.', 'error');
+      }
     } finally {
       setPublishingCommunity(false);
     }
@@ -1692,12 +1865,26 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     }
 
     setReviewsDb(nextDb);
-    if (!user) {
+    try {
       localStorage.setItem(STORAGE_KEYS.REVIEWS_DB, JSON.stringify(nextDb));
-    } else {
+    } catch {
+      // ignore
+    }
+    if (user) {
       for (const item of incomingList.slice(0, 100)) {
-        await saveReviewToCloud(user.uid, item);
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          enqueueOfflineReviewUpsert(item);
+        } else {
+          try {
+            await saveReviewToCloud(user.uid, item);
+          } catch (err) {
+            if (isOfflineOrNetworkError(err)) {
+              enqueueOfflineReviewUpsert(item);
+            }
+          }
+        }
       }
+      setPendingSyncCount(getOfflineQueueCount());
     }
 
     if (pendingImport.fromStartup) {
@@ -1769,13 +1956,15 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
   };
 
   const handleDownloadExeBat = () => {
-    const appUrl = window.location.origin;
+    const appUrl = resolveShareAppUrl();
     const batContent = [
       '@echo off',
       'title Creador de .EXE - Cisteks Studio Analysis',
       'echo ======================================================',
       'echo   CISTEKS STUDIO ANALYSIS - GENERADOR DE .EXE WINDOWS',
       'echo ======================================================',
+      'echo.',
+      `echo Servidor compartido: ${appUrl}`,
       'echo.',
       'where node >nul 2>nul',
       'if %errorlevel% neq 0 (',
@@ -1800,6 +1989,45 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     a.remove();
     URL.revokeObjectURL(url);
     showToast('Script Crear_EXE_Cisteks_Studio.bat descargado.', 'success');
+  };
+
+  const handleDownloadApkBat = () => {
+    const appUrl = resolveShareAppUrl();
+    const batContent = [
+      '@echo off',
+      'title Creador de .APK Android - Cisteks Studio Analysis',
+      'echo ======================================================',
+      'echo   CISTEKS STUDIO ANALYSIS - GENERADOR DE .APK ANDROID',
+      'echo ======================================================',
+      'echo.',
+      `echo Servidor compartido: ${appUrl}`,
+      'echo.',
+      'where node >nul 2>nul',
+      'if %errorlevel% neq 0 (',
+      '  echo [ERROR] Necesitas instalar Node.js primero: https://nodejs.org',
+      '  pause',
+      '  exit /b 1',
+      ')',
+      'echo Inicializando proyecto TWA Android (.apk) con Bubblewrap...',
+      'mkdir Cisteks_Android_APK 2>nul',
+      'cd Cisteks_Android_APK',
+      `call npx --yes @bubblewrap/cli init --manifest="${appUrl}/manifest.webmanifest"`,
+      'call npx --yes @bubblewrap/cli build',
+      'echo.',
+      'echo Listo! Si el build termino sin errores encontraras app-release-signed.apk en esta carpeta.',
+      'pause',
+    ].join('\r\n');
+
+    const blob = new Blob([batContent], {type: 'text/plain;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Crear_APK_Cisteks_Studio.bat';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Script Crear_APK_Cisteks_Studio.bat descargado.', 'success');
   };
 
   // Estadísticas calculadas
@@ -2222,27 +2450,31 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
 
                 <div className="md:col-span-5">
                   <label className="block text-xs font-medium text-steam-muted mb-1.5">
-                    Tipo de Medio
+                    Categoría / Tipo
                   </label>
-                  <div className="grid grid-cols-3 gap-1.5 bg-[#101822] p-1 rounded border border-steam-cardLight">
+                  <div className="grid grid-cols-3 gap-1 bg-[#101822] p-1 rounded border border-steam-cardLight">
                     {(
                       [
                         {key: 'Videojuego', emoji: '🎮', label: 'Juego'},
                         {key: 'Película', emoji: '🎬', label: 'Cine'},
                         {key: 'Serie', emoji: '📺', label: 'Serie'},
+                        {key: 'Libro', emoji: '📚', label: 'Libro'},
+                        {key: 'Página Web', emoji: '🌐', label: 'Web'},
+                        {key: 'Tienda', emoji: '🛒', label: 'Tienda'},
                       ] as const
                     ).map((c) => (
                       <button
                         key={c.key}
                         type="button"
                         onClick={() => handleSetCategory(c.key)}
-                        className={`py-1.5 px-2 rounded text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+                        className={`py-1.5 px-1.5 rounded text-[11px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
                           activeTab.category === c.key
                             ? 'bg-steam-cardLight text-white shadow'
                             : 'text-steam-muted hover:text-white'
                         }`}
                       >
-                        <span>{c.emoji}</span> {c.label}
+                        <span>{c.emoji}</span>
+                        <span className="truncate">{c.label}</span>
                       </button>
                     ))}
                   </div>
@@ -2253,7 +2485,12 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     htmlFor="workPlatform"
                     className="block text-xs font-medium text-steam-muted mb-1.5"
                   >
-                    Plataforma / Streaming
+                    {activeTab.category === 'Libro'
+                      ? 'Editorial / Formato'
+                      : activeTab.category === 'Página Web' ||
+                          activeTab.category === 'Tienda'
+                        ? 'Sitio Web / Plataforma / Sucursal'
+                        : 'Plataforma / Streaming'}
                   </label>
                   <input
                     type="text"
@@ -2268,7 +2505,15 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     onBlur={() =>
                       persistWorkspaceAndDb(workspace, {immediateCloud: true})
                     }
-                    placeholder="Ej. PC (Steam), PS5, Netflix, Max, IMAX..."
+                    placeholder={
+                      activeTab.category === 'Libro'
+                        ? 'Ej. Minotauro, Kindle, Tapa dura...'
+                        : activeTab.category === 'Página Web'
+                          ? 'Ej. Web Desktop / App Móvil, github.com...'
+                          : activeTab.category === 'Tienda'
+                            ? 'Ej. Tienda Online, App, Amazon.com...'
+                            : 'Ej. PC (Steam), PS5, Netflix, Max, IMAX...'
+                    }
                     className="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition"
                   />
                 </div>
@@ -2278,7 +2523,12 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     htmlFor="workGenre"
                     className="block text-xs font-medium text-steam-muted mb-1.5"
                   >
-                    Género / Estudio
+                    {activeTab.category === 'Libro'
+                      ? 'Autor / Género Literario'
+                      : activeTab.category === 'Página Web' ||
+                          activeTab.category === 'Tienda'
+                        ? 'Rubro / Tipo de Servicio'
+                        : 'Género / Estudio'}
                   </label>
                   <input
                     type="text"
@@ -2290,7 +2540,15 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     onBlur={() =>
                       persistWorkspaceAndDb(workspace, {immediateCloud: true})
                     }
-                    placeholder="Ej. RPG Acción, Thriller Sci-Fi, Drama..."
+                    placeholder={
+                      activeTab.category === 'Libro'
+                        ? 'Ej. Brandon Sanderson • Fantasía Épica'
+                        : activeTab.category === 'Página Web'
+                          ? 'Ej. Herramienta, Foro, Streaming, IA...'
+                          : activeTab.category === 'Tienda'
+                            ? 'Ej. Electrónica, Ropa, Marketplace...'
+                            : 'Ej. RPG Acción, Thriller Sci-Fi, Drama...'
+                    }
                     className="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition"
                   />
                 </div>
@@ -2304,7 +2562,13 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                       ? 'Horas Jugadas / Progreso Actual'
                       : activeTab.category === 'Película'
                         ? 'Duración / Minuto Actual'
-                        : 'Temporadas / Episodios Vistos'}
+                        : activeTab.category === 'Serie'
+                          ? 'Temporadas / Episodios Vistos'
+                          : activeTab.category === 'Libro'
+                            ? 'Páginas / Capítulo Leído'
+                            : activeTab.category === 'Tienda'
+                              ? 'Compra / Experiencia Evaluada'
+                              : 'Tiempo de Uso / Versión Evaluada'}
                   </label>
                   <input
                     type="text"
@@ -2324,7 +2588,13 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                         ? 'Ej. 28.5 hrs • Acto II / Misión Principal'
                         : activeTab.category === 'Película'
                           ? 'Ej. 2h 35m • Vista completa'
-                          : 'Ej. Temp 1 Ep 6 de 8'
+                          : activeTab.category === 'Serie'
+                            ? 'Ej. Temp 1 Ep 6 de 8'
+                            : activeTab.category === 'Libro'
+                              ? 'Ej. Pág. 240 / 510 • Terminado'
+                              : activeTab.category === 'Tienda'
+                                ? 'Ej. 3 pedidos realizados • Envío nacional'
+                                : 'Ej. Uso diario durante 6 meses'
                     }
                     className="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2 text-xs sm:text-sm text-white placeholder-steam-muted/50 focus:outline-none transition"
                   />
@@ -2828,26 +3098,34 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     4. Apartados de Análisis Detallado
                   </h2>
                   <p className="text-[11px] text-steam-muted mt-0.5">
-                    Edita títulos en línea, reordena, asigna nota (1-5) o crea
-                    apartados propios.
+                    Edita títulos, reordena o asigna nota (1-5). Cada nota suma
+                    directamente en tu{' '}
+                    <strong className="text-steam-blue">
+                      Análisis por Puntos Final
+                    </strong>
+                    .
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleApplySectionPreset('game')}
-                    className="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-[11px] font-semibold text-steam-text border border-white/10 transition flex items-center gap-1 cursor-pointer"
-                  >
-                    🎮 Plantilla Juego
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplySectionPreset('media')}
-                    className="px-2.5 py-1.5 rounded bg-[#101822] hover:bg-steam-cardLight text-[11px] font-semibold text-steam-text border border-white/10 transition flex items-center gap-1 cursor-pointer"
-                  >
-                    🎬 Plantilla Cine/Series
-                  </button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      {cat: 'Videojuego', label: '🎮 Juego'},
+                      {cat: 'Película', label: '🎬 Cine/Serie'},
+                      {cat: 'Libro', label: '📚 Libro'},
+                      {cat: 'Página Web', label: '🌐 Web'},
+                      {cat: 'Tienda', label: '🛒 Tienda'},
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.cat}
+                      type="button"
+                      onClick={() => handleApplySectionPreset(p.cat)}
+                      className="px-2 py-1 rounded bg-[#101822] hover:bg-steam-cardLight text-[11px] font-semibold text-steam-text border border-white/10 transition flex items-center gap-1 cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -3035,14 +3313,14 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
 
           {/* COLUMNA DERECHA (5 cols) */}
           <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-28">
-            {/* 5. Motor de Puntuación Estilo Steam */}
+            {/* 5. Análisis por Puntos Final (Puntos +/- + Apartados Detallados) */}
             <section
               data-tour="tour-verdict"
               className="bg-gradient-to-b from-steam-cardLight/80 to-steam-card border border-steam-blue/25 rounded-lg p-5 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-steam-muted">
-                  Veredicto Ponderado Steam
+                <span className="text-xs font-bold uppercase tracking-wider text-steam-blue">
+                  Análisis por Puntos Final
                 </span>
                 <span className={`text-sm font-extrabold ${metrics.labelColor}`}>
                   {metrics.steamLabel}
@@ -3076,7 +3354,7 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     <ThumbsDown className="w-3.5 h-3.5" />
                   </div>
                   <div className="text-[11px] text-steam-muted">
-                    Peso total:{' '}
+                    Peso combinado:{' '}
                     <span className="text-white font-semibold">
                       {metrics.totalWeight}
                     </span>{' '}
@@ -3085,7 +3363,7 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="w-full h-3.5 bg-[#101822] rounded-full overflow-hidden flex p-0.5 border border-white/10">
                   <div
                     style={{
@@ -3101,12 +3379,29 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                   />
                 </div>
                 <div className="flex justify-between text-[10px] text-steam-muted font-medium">
-                  <span>
-                    S+: {metrics.posSum} pts ({activeTab.positives.length} items)
-                  </span>
-                  <span>
-                    S-: {metrics.negSum} pts ({activeTab.negatives.length} items)
-                  </span>
+                  <span>Total Positivo: +{metrics.posSum} pts</span>
+                  <span>Total Negativo: -{metrics.negSum} pts</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1 text-[10px]">
+                  <div className="bg-[#101822]/80 border border-white/10 rounded px-2.5 py-1.5">
+                    <div className="text-steam-muted uppercase font-bold">
+                      Puntos (+/-)
+                    </div>
+                    <div className="text-white font-semibold mt-0.5">
+                      +{metrics.pointsPosSum} / -{metrics.pointsNegSum} pts
+                    </div>
+                  </div>
+                  <div className="bg-[#101822]/80 border border-steam-blue/20 rounded px-2.5 py-1.5">
+                    <div className="text-steam-blue uppercase font-bold">
+                      Apartados ({metrics.ratedSectionsCount})
+                    </div>
+                    <div className="text-white font-semibold mt-0.5">
+                      {metrics.sectionsAvg5 !== null
+                        ? `${metrics.sectionsAvg5}/5 (+${metrics.sectionsPosSum}/-${metrics.sectionsNegSum})`
+                        : 'Sin notas (1-5)'}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -3280,7 +3575,7 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2 mb-4">
+              <div className="grid grid-cols-2 gap-2 mb-3">
                 <button
                   type="button"
                   onClick={() => handleCopyFormatted('clean')}
@@ -3296,8 +3591,51 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                   className="py-2.5 px-3 rounded bg-[#101822] hover:bg-steam-cardLight text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 transition cursor-pointer"
                 >
                   <Code2 className="w-3.5 h-3.5 text-steam-blue" />
-                  <span>BBCode Steam</span>
+                  <span>BBCode Foros</span>
                 </button>
+              </div>
+
+              {/* Compartir directo en Facebook, Instagram y X */}
+              <div className="bg-[#101822]/90 border border-white/10 rounded-lg p-3 mb-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-steam-muted flex items-center gap-1.5">
+                    <Share2 className="w-3.5 h-3.5 text-steam-blue" />
+                    Compartir en Redes Sociales
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleNativeSocialShare(activeTab)}
+                    className="text-[10px] font-bold text-steam-blue hover:underline cursor-pointer"
+                  >
+                    Copiar / Enlace rápido
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <a
+                    href={buildFacebookShareHref(activeTab)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2 px-2 rounded bg-[#1877F2]/20 hover:bg-[#1877F2] text-[#7fb5ff] hover:text-white border border-[#1877F2]/40 text-xs font-bold flex items-center justify-center gap-1 transition"
+                  >
+                    <span>Facebook</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleInstagramShare(activeTab)}
+                    title="Descarga tarjeta visual PNG y copia tu reseña para Instagram"
+                    className="py-2 px-2 rounded bg-gradient-to-r from-[#833AB4]/30 via-[#FD1D1D]/25 to-[#F77737]/30 hover:from-[#833AB4] hover:to-[#F77737] text-pink-200 hover:text-white border border-pink-400/40 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
+                  >
+                    <span>Instagram</span>
+                  </button>
+                  <a
+                    href={buildXShareHref(activeTab)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2 px-2 rounded bg-white/10 hover:bg-white text-white hover:text-[#12151a] border border-white/25 text-xs font-bold flex items-center justify-center gap-1 transition"
+                  >
+                    <span>X</span>
+                  </a>
+                </div>
               </div>
 
               <div className="space-y-2 pt-3 border-t border-white/10">
@@ -3478,6 +3816,7 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
           setArchiveModalState({record: null, isFinal: false});
           handlePublishReviewToCommunity(rec);
         }}
+        onInstagramShare={handleInstagramShare}
       />
 
       <ImportChoiceModal
@@ -3504,10 +3843,11 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
         onClose={() => setShowExeModal(false)}
         onCopyCommand={(cmd) => {
           copyToClipboard(cmd);
-          showToast('Comando para crear .EXE copiado al portapapeles.', 'success');
+          showToast('Copiado al portapapeles.', 'success');
         }}
         onDownloadStandaloneHtml={handleDownloadStandaloneHtml}
         onDownloadExeScript={handleDownloadExeBat}
+        onDownloadApkScript={handleDownloadApkBat}
       />
 
       <HistoryDrawer
@@ -3553,7 +3893,10 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
         onComplete={handleCompleteTutorial}
       />
 
-      <OfflineIndicator />
+      <OfflineIndicator
+        pendingSyncCount={pendingSyncCount}
+        isSyncingPending={isSyncingPending}
+      />
     </div>
   );
 }

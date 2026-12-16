@@ -26,7 +26,9 @@ import {
   buildWorkKey,
   buildWorkProfileId,
   calculateMetricsForTab,
+  normalizeMediaCategory,
   normalizeReviewItem,
+  STORAGE_KEYS,
 } from '../utils/reviewEngine';
 
 function clampString(val: unknown, max: number): string {
@@ -395,11 +397,7 @@ export async function ensureWorkProfileInCloud(
         id: String(existingData.id || profileId),
         workKey: String(existingData.workKey || workKey),
         title: String(existingData.title || cleanTitle),
-        category:
-          existingData.category === 'Película' ||
-          existingData.category === 'Serie'
-            ? existingData.category
-            : 'Videojuego',
+        category: normalizeMediaCategory(existingData.category),
         platform: String(existingData.platform || ''),
         genre: String(existingData.genre || ''),
         releaseYear: String(existingData.releaseYear || ''),
@@ -460,10 +458,7 @@ export function subscribeToWorkProfiles(
             id: String(data.id || d.id),
             workKey: String(data.workKey || ''),
             title: String(data.title || 'Sin título'),
-            category:
-              data.category === 'Película' || data.category === 'Serie'
-                ? data.category
-                : 'Videojuego',
+            category: normalizeMediaCategory(data.category),
             platform: String(data.platform || ''),
             genre: String(data.genre || ''),
             releaseYear: String(data.releaseYear || ''),
@@ -612,10 +607,7 @@ export function subscribeToCommunityPosts(
             authorPhotoURL: String(data.authorPhotoURL || ''),
             workKey: String(data.workKey || ''),
             title: String(data.title || 'Sin título'),
-            category:
-              data.category === 'Película' || data.category === 'Serie'
-                ? data.category
-                : 'Videojuego',
+            category: normalizeMediaCategory(data.category),
             platform: String(data.platform || ''),
             genre: String(data.genre || ''),
             duration: String(data.duration || ''),
@@ -645,4 +637,225 @@ export function subscribeToCommunityPosts(
       }
     },
   );
+}
+
+// ==========================================
+// COLA OFFLINE PERSISTENTE PARA SUBIR AL RECONECTAR
+// ==========================================
+export interface OfflineWorkProfileInput {
+  title: string;
+  category: MediaCategory;
+  platform?: string;
+  genre?: string;
+  releaseYear?: string;
+  coverImage?: string;
+  summary?: string;
+  source?: string;
+  externalId?: string;
+  workKey?: string;
+}
+
+export interface OfflineSyncQueue {
+  workspace?: WorkspaceState;
+  upsertReviews: Record<string, ReviewItem>;
+  deleteReviewIds: string[];
+  communityPosts: Record<string, ReviewItem>;
+  workProfiles: Record<string, OfflineWorkProfileInput>;
+}
+
+const EMPTY_QUEUE: OfflineSyncQueue = {
+  upsertReviews: {},
+  deleteReviewIds: [],
+  communityPosts: {},
+  workProfiles: {},
+};
+
+export function isOfflineOrNetworkError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  const msg = (
+    error instanceof Error ? error.message : String(error || '')
+  ).toLowerCase();
+  return (
+    msg.includes('offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('network') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('deadline-exceeded')
+  );
+}
+
+export function readOfflineQueue(): OfflineSyncQueue {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE);
+    if (!raw) return {...EMPTY_QUEUE};
+    const parsed = JSON.parse(raw) as Partial<OfflineSyncQueue>;
+    return {
+      workspace: parsed.workspace,
+      upsertReviews:
+        parsed.upsertReviews && typeof parsed.upsertReviews === 'object'
+          ? parsed.upsertReviews
+          : {},
+      deleteReviewIds: Array.isArray(parsed.deleteReviewIds)
+        ? parsed.deleteReviewIds
+        : [],
+      communityPosts:
+        parsed.communityPosts && typeof parsed.communityPosts === 'object'
+          ? parsed.communityPosts
+          : {},
+      workProfiles:
+        parsed.workProfiles && typeof parsed.workProfiles === 'object'
+          ? parsed.workProfiles
+          : {},
+    };
+  } catch {
+    return {...EMPTY_QUEUE};
+  }
+}
+
+function writeOfflineQueue(queue: OfflineSyncQueue): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(queue));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getOfflineQueueCount(queue = readOfflineQueue()): number {
+  return (
+    (queue.workspace ? 1 : 0) +
+    Object.keys(queue.upsertReviews).length +
+    queue.deleteReviewIds.length +
+    Object.keys(queue.communityPosts).length +
+    Object.keys(queue.workProfiles).length
+  );
+}
+
+export function enqueueOfflineWorkspace(workspace: WorkspaceState): number {
+  const q = readOfflineQueue();
+  q.workspace = workspace;
+  writeOfflineQueue(q);
+  return getOfflineQueueCount(q);
+}
+
+export function enqueueOfflineReviewUpsert(review: ReviewItem): number {
+  const q = readOfflineQueue();
+  const safeId = sanitizeId(review.id, 'rev');
+  q.upsertReviews[safeId] = normalizeReviewItem(review);
+  q.deleteReviewIds = q.deleteReviewIds.filter((id) => id !== safeId);
+  writeOfflineQueue(q);
+  return getOfflineQueueCount(q);
+}
+
+export function enqueueOfflineReviewDelete(reviewId: string): number {
+  const q = readOfflineQueue();
+  const safeId = sanitizeId(reviewId, 'rev');
+  delete q.upsertReviews[safeId];
+  delete q.communityPosts[safeId];
+  if (!q.deleteReviewIds.includes(safeId)) {
+    q.deleteReviewIds.push(safeId);
+  }
+  writeOfflineQueue(q);
+  return getOfflineQueueCount(q);
+}
+
+export function enqueueOfflineWorkProfile(
+  input: OfflineWorkProfileInput,
+): number {
+  const q = readOfflineQueue();
+  const key = input.workKey || buildWorkKey(input.title, input.category);
+  q.workProfiles[key] = {...input, workKey: key};
+  writeOfflineQueue(q);
+  return getOfflineQueueCount(q);
+}
+
+export function enqueueOfflineCommunityPublish(review: ReviewItem): number {
+  const q = readOfflineQueue();
+  const safeId = sanitizeId(review.id, 'rev');
+  q.communityPosts[safeId] = normalizeReviewItem(review);
+  writeOfflineQueue(q);
+  return getOfflineQueueCount(q);
+}
+
+export async function flushOfflineSyncQueue(
+  user: User,
+): Promise<{syncedCount: number; remainingCount: number}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {syncedCount: 0, remainingCount: getOfflineQueueCount()};
+  }
+
+  const q = readOfflineQueue();
+  let syncedCount = 0;
+
+  if (q.workspace && q.workspace.tabs.length > 0) {
+    try {
+      await saveWorkspaceToCloud(user.uid, q.workspace);
+      delete q.workspace;
+      syncedCount++;
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        writeOfflineQueue(q);
+        return {syncedCount, remainingCount: getOfflineQueueCount(q)};
+      }
+    }
+  }
+
+  for (const [id, review] of Object.entries(q.upsertReviews)) {
+    try {
+      await saveReviewToCloud(user.uid, review);
+      delete q.upsertReviews[id];
+      syncedCount++;
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        writeOfflineQueue(q);
+        return {syncedCount, remainingCount: getOfflineQueueCount(q)};
+      }
+    }
+  }
+
+  const remainingDeletes: string[] = [];
+  for (const id of q.deleteReviewIds) {
+    try {
+      await deleteReviewFromCloud(user.uid, id);
+      syncedCount++;
+    } catch (err) {
+      remainingDeletes.push(id);
+      if (isOfflineOrNetworkError(err)) {
+        q.deleteReviewIds = remainingDeletes;
+        writeOfflineQueue(q);
+        return {syncedCount, remainingCount: getOfflineQueueCount(q)};
+      }
+    }
+  }
+  q.deleteReviewIds = remainingDeletes;
+
+  for (const [key, profileInput] of Object.entries(q.workProfiles)) {
+    try {
+      await ensureWorkProfileInCloud(user, profileInput);
+      delete q.workProfiles[key];
+      syncedCount++;
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        writeOfflineQueue(q);
+        return {syncedCount, remainingCount: getOfflineQueueCount(q)};
+      }
+    }
+  }
+
+  for (const [id, review] of Object.entries(q.communityPosts)) {
+    try {
+      await publishReviewToCommunity(user, review);
+      delete q.communityPosts[id];
+      syncedCount++;
+    } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        writeOfflineQueue(q);
+        return {syncedCount, remainingCount: getOfflineQueueCount(q)};
+      }
+    }
+  }
+
+  writeOfflineQueue(q);
+  return {syncedCount, remainingCount: getOfflineQueueCount(q)};
 }

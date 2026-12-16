@@ -15,11 +15,34 @@ export const STORAGE_KEYS = {
   SESSION_FLAG: 'cisteks_session_active',
   USER_MODE_PREF: 'cisteks_user_mode_pref',
   TUTORIAL_DONE: 'cisteks_tutorial_done_v1',
+  OFFLINE_QUEUE: 'cisteks_offline_sync_queue_v1',
   // Legacy fallback keys for seamless migration
   LEGACY_WORKSPACE: 'ckriecs_workspace_v2',
   LEGACY_REVIEWS_DB: 'ckriecs_reviews_db_v2',
   LEGACY_LAST_BACKUP: 'ckriecs_last_backup_v2',
 };
+
+export const ALL_MEDIA_CATEGORIES: MediaCategory[] = [
+  'Videojuego',
+  'Película',
+  'Serie',
+  'Libro',
+  'Página Web',
+  'Tienda',
+];
+
+export function normalizeMediaCategory(raw: unknown): MediaCategory {
+  if (
+    raw === 'Película' ||
+    raw === 'Serie' ||
+    raw === 'Libro' ||
+    raw === 'Página Web' ||
+    raw === 'Tienda'
+  ) {
+    return raw;
+  }
+  return 'Videojuego';
+}
 
 export const PRESET_SECTIONS_GAME = [
   {icon: '🎮', title: 'Jugabilidad'},
@@ -42,6 +65,46 @@ export const PRESET_SECTIONS_MEDIA = [
   {icon: '💀', title: 'Lo Peor'},
 ];
 
+export const PRESET_SECTIONS_BOOK = [
+  {icon: '📖', title: 'Historia / Trama'},
+  {icon: '✍️', title: 'Escritura y Estilo'},
+  {icon: '🧑', title: 'Personajes'},
+  {icon: '⏱️', title: 'Ritmo de Lectura'},
+  {icon: '💡', title: 'Profundidad / Mensaje'},
+  {icon: '⭐', title: 'Lo Mejor'},
+  {icon: '💀', title: 'Lo Peor'},
+];
+
+export const PRESET_SECTIONS_WEB = [
+  {icon: '🎨', title: 'Diseño e Interfaz (UI/UX)'},
+  {icon: '🧭', title: 'Utilidad / Contenido'},
+  {icon: '⚡', title: 'Velocidad y Estabilidad'},
+  {icon: '📱', title: 'Facilidad de Uso'},
+  {icon: '🔒', title: 'Privacidad / Confianza'},
+  {icon: '⭐', title: 'Lo Mejor'},
+  {icon: '💀', title: 'Lo Peor'},
+];
+
+export const PRESET_SECTIONS_STORE = [
+  {icon: '🛍️', title: 'Variedad y Calidad de Productos'},
+  {icon: '💲', title: 'Precios y Ofertas'},
+  {icon: '🎧', title: 'Atención al Cliente'},
+  {icon: '🚚', title: 'Envíos y Tiempos de Entrega'},
+  {icon: '🛡️', title: 'Seguridad / Métodos de Pago'},
+  {icon: '⭐', title: 'Lo Mejor'},
+  {icon: '💀', title: 'Lo Peor'},
+];
+
+export function getPresetSectionsForCategory(
+  category: MediaCategory,
+): Array<{icon: string; title: string}> {
+  if (category === 'Videojuego') return PRESET_SECTIONS_GAME;
+  if (category === 'Libro') return PRESET_SECTIONS_BOOK;
+  if (category === 'Página Web') return PRESET_SECTIONS_WEB;
+  if (category === 'Tienda') return PRESET_SECTIONS_STORE;
+  return PRESET_SECTIONS_MEDIA;
+}
+
 export function createSectionsFromPreset(
   preset: Array<{icon: string; title: string}>,
 ): AnalysisSection[] {
@@ -57,8 +120,7 @@ export function createSectionsFromPreset(
 export function createBlankReviewObject(
   category: MediaCategory = 'Videojuego',
 ): ReviewItem {
-  const preset =
-    category === 'Videojuego' ? PRESET_SECTIONS_GAME : PRESET_SECTIONS_MEDIA;
+  const preset = getPresetSectionsForCategory(category);
   return {
     id: `rev_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     title: '',
@@ -79,10 +141,7 @@ export function createBlankReviewObject(
 }
 
 export function normalizeReviewItem(raw: Partial<ReviewItem>): ReviewItem {
-  const cat: MediaCategory =
-    raw.category === 'Película' || raw.category === 'Serie'
-      ? raw.category
-      : 'Videojuego';
+  const cat = normalizeMediaCategory(raw.category);
   const blank = createBlankReviewObject(cat);
   const safeId =
     typeof raw.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(raw.id)
@@ -165,43 +224,80 @@ export function tabHasUserContent(tab?: ReviewItem | null): boolean {
 export function getCategoryEmoji(category?: string): string {
   if (category === 'Película') return '🎬';
   if (category === 'Serie') return '📺';
+  if (category === 'Libro') return '📚';
+  if (category === 'Página Web') return '🌐';
+  if (category === 'Tienda') return '🛒';
   return '🎮';
 }
 
-export function getSteamLabelFromPercent(
+export function getVerdictLabelFromPercent(
   posPercent: number,
   hasCritical5 = false,
 ): {steamLabel: string; labelColor: string} {
   if (posPercent >= 90 && !hasCritical5) {
-    return {steamLabel: 'Extremadamente positivos', labelColor: 'text-steam-blue'};
+    return {steamLabel: 'Extremadamente positivo', labelColor: 'text-steam-blue'};
   }
   if (posPercent >= 80) {
-    return {steamLabel: 'Muy positivos', labelColor: 'text-steam-blue'};
+    return {steamLabel: 'Muy positivo', labelColor: 'text-steam-blue'};
   }
   if (posPercent >= 70) {
-    return {steamLabel: 'Mayormente positivos', labelColor: 'text-steam-pos'};
+    return {steamLabel: 'Mayormente positivo', labelColor: 'text-steam-pos'};
   }
   if (posPercent >= 45) {
-    return {steamLabel: 'Variados', labelColor: 'text-steam-warn'};
+    return {steamLabel: 'Variado', labelColor: 'text-steam-warn'};
   }
   if (posPercent >= 25) {
-    return {steamLabel: 'Mayormente negativos', labelColor: 'text-steam-neg'};
+    return {steamLabel: 'Mayormente negativo', labelColor: 'text-steam-neg'};
   }
-  return {steamLabel: 'Extremadamente negativos', labelColor: 'text-steam-neg'};
+  return {steamLabel: 'Extremadamente negativo', labelColor: 'text-steam-neg'};
 }
 
+// Alias compatible
+export const getSteamLabelFromPercent = getVerdictLabelFromPercent;
+
+/**
+ * Motor justo y unificado del "Análisis por Puntos Final":
+ * - Cada Punto Positivo (+) suma su peso (1..5) a lo positivo.
+ * - Cada Punto Negativo (-) suma su gravedad (1..5) a lo negativo.
+ * - Cada Apartado de Análisis Detallado con nota r (1..5) equivale a un bloque de 5 puntos:
+ *   r puntos positivos y (5 - r) puntos negativos (ej. 5/5 = +5/0 -> 10.0, 3/5 = +3/-2 -> 6.0, 1/5 = +1/-4 -> 2.0).
+ * - Los fallos graves/críticos de la lista negativa (4/5 y 5/5) aplican penalización extra.
+ */
 export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
   const positives = tab.positives || [];
   const negatives = tab.negatives || [];
+  const sections = tab.sections || [];
 
-  const posSum = positives.reduce(
-    (acc, item) => acc + (Number(item.weight) || 0),
+  const pointsPosSum = positives.reduce(
+    (acc, item) => acc + Math.min(5, Math.max(0, Number(item.weight) || 0)),
     0,
   );
-  const negSum = negatives.reduce(
-    (acc, item) => acc + (Number(item.weight) || 0),
+  const pointsNegSum = negatives.reduce(
+    (acc, item) => acc + Math.min(5, Math.max(0, Number(item.weight) || 0)),
     0,
   );
+
+  const ratedSections = sections.filter((s) => {
+    const val = Number(s.rating);
+    return Number.isFinite(val) && val >= 1 && val <= 5;
+  });
+
+  const sectionsPosSum = ratedSections.reduce(
+    (acc, s) => acc + Number(s.rating),
+    0,
+  );
+  const sectionsNegSum = ratedSections.reduce(
+    (acc, s) => acc + (5 - Number(s.rating)),
+    0,
+  );
+  const ratedSectionsCount = ratedSections.length;
+  const sectionsAvg5 =
+    ratedSectionsCount > 0
+      ? Number((sectionsPosSum / ratedSectionsCount).toFixed(1))
+      : null;
+
+  const posSum = pointsPosSum + sectionsPosSum;
+  const negSum = pointsNegSum + sectionsNegSum;
   const totalWeight = posSum + negSum;
 
   const hasCritical5 = negatives.some((item) => Number(item.weight) === 5);
@@ -213,6 +309,12 @@ export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
     return {
       posSum: 0,
       negSum: 0,
+      pointsPosSum: 0,
+      pointsNegSum: 0,
+      sectionsPosSum: 0,
+      sectionsNegSum: 0,
+      ratedSectionsCount: 0,
+      sectionsAvg5: null,
       totalWeight: 0,
       posPercent: 0,
       negPercent: 0,
@@ -235,7 +337,7 @@ export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
   }
   const score10 = Number(rawScore.toFixed(1));
 
-  const {steamLabel, labelColor} = getSteamLabelFromPercent(
+  const {steamLabel, labelColor} = getVerdictLabelFromPercent(
     posPercent,
     hasCritical5,
   );
@@ -243,6 +345,12 @@ export function calculateMetricsForTab(tab: ReviewItem): CalculatedMetrics {
   return {
     posSum,
     negSum,
+    pointsPosSum,
+    pointsNegSum,
+    sectionsPosSum,
+    sectionsNegSum,
+    ratedSectionsCount,
+    sectionsAvg5,
     totalWeight,
     posPercent,
     negPercent,
@@ -288,10 +396,22 @@ export function buildOfflineSmartOpinion(
       ? 'videojuego'
       : tab.category === 'Película'
         ? 'película'
-        : 'serie';
+        : tab.category === 'Serie'
+          ? 'serie'
+          : tab.category === 'Libro'
+            ? 'libro'
+            : tab.category === 'Tienda'
+              ? 'tienda'
+              : 'página web';
+
+  const sectionsNote =
+    metrics.ratedSectionsCount > 0 && metrics.sectionsAvg5 !== null
+      ? ` Sus ${metrics.ratedSectionsCount} apartados evaluados promedian ${metrics.sectionsAvg5}/5.`
+      : '';
+
   const scopeHeader = tab.isCompleted
-    ? `[RESEÑA FINAL COMPLETADA] Tras completar ${title}, el balance ponderado en Cisteks Studio Analysis marca "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).`
-    : `[IMPRESIONES HASTA EL MOMENTO] Con ${tab.sessions.length || 1} sesiones registradas y la obra aún sin terminar, ${title} mantiene una tendencia "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).`;
+    ? `[RESEÑA FINAL COMPLETADA] Tras completar ${title}, el Análisis por Puntos Final en Cisteks Studio Analysis marca "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).${sectionsNote}`
+    : `[IMPRESIONES HASTA EL MOMENTO] Con ${tab.sessions.length || 1} sesiones registradas y el análisis en progreso, ${title} mantiene una tendencia "${metrics.steamLabel}" (${metrics.posPercent}% positivo · ${metrics.score10 !== null ? metrics.score10 + '/10' : 'Sin nota'}).${sectionsNote}`;
 
   const topPos = [...(tab.positives || [])]
     .sort((a, b) => b.weight - a.weight)
@@ -311,11 +431,11 @@ export function buildOfflineSmartOpinion(
 
   let verdict = '';
   if (metrics.hasCritical5) {
-    verdict = `Debido a fallos críticos de gravedad 5/5, este ${typeWord} deja bastante que desear en su estado actual y conviene esperar mejoras antes de recomendarlo.`;
+    verdict = `Debido a fallos críticos de gravedad 5/5, esta propuesta (${typeWord}) deja bastante que desear en su estado actual y conviene esperar mejoras antes de recomendarla.`;
   } else if (metrics.posPercent >= 75) {
-    verdict = `En conclusión, es una propuesta muy sólida y recomendable dentro de su género.`;
+    verdict = `En conclusión, es una propuesta muy sólida y recomendable dentro de su categoría.`;
   } else if (metrics.posPercent >= 50) {
-    verdict = `En conclusión, es un ${typeWord} aceptable pero irregular: tiene virtudes claras, aunque sus fallos frenan la experiencia.`;
+    verdict = `En conclusión, es una opción aceptable pero irregular: tiene virtudes claras, aunque sus fallos frenan la experiencia.`;
   } else {
     verdict = `En conclusión, el peso de los problemas supera sus aciertos y deja que desear.`;
   }
@@ -338,6 +458,10 @@ export function buildFormattedTextForWork(
       ? `${m.score10.toFixed(1)}/10 — ${m.steamLabel} (${m.posPercent}% Positivo | ${m.negPercent}% Negativo)`
       : 'Sin puntuación calculada';
 
+  const ratedSections = (workObj.sections || []).filter(
+    (s) => Number(s.rating) >= 1 && Number(s.rating) <= 5,
+  );
+
   let out = '';
 
   if (format === 'bbcode') {
@@ -349,14 +473,22 @@ export function buildFormattedTextForWork(
     if (workObj.duration) {
       out += `[b]Progreso / Duración:[/b] ${workObj.duration}\n`;
     }
-    out += `[b]Veredicto Cisteks Studio Analysis:[/b] [u]${scoreStr}[/u]\n\n`;
+    out += `[b]Análisis por Puntos Final:[/b] [u]${scoreStr}[/u]\n\n`;
 
     if ((workObj.verdictText || '').trim()) {
       out += `[h2]Análisis y Veredicto[/h2]\n${workObj.verdictText.trim()}\n\n`;
     }
 
+    if (ratedSections.length > 0) {
+      out += `[h3]📊 Apartados Evaluados (${m.sectionsAvg5 ?? '--'}/5)[/h3]\n[list]\n`;
+      ratedSections.forEach((sec) => {
+        out += `[*] [b]${sec.icon} ${sec.title}:[/b] ${sec.rating}/5\n`;
+      });
+      out += `[/list]\n\n`;
+    }
+
     if ((workObj.positives || []).length > 0) {
-      out += `[h3]✔ Puntos Positivos (+${m.posSum} pts)[/h3]\n[list]\n`;
+      out += `[h3]✔ Puntos Positivos (+${m.pointsPosSum} pts)[/h3]\n[list]\n`;
       workObj.positives.forEach((p) => {
         out += `[*] [b][${p.weight}/5][/b] ${p.text}\n`;
       });
@@ -364,7 +496,7 @@ export function buildFormattedTextForWork(
     }
 
     if ((workObj.negatives || []).length > 0) {
-      out += `[h3]✘ Puntos Negativos (-${m.negSum} pts)[/h3]\n[list]\n`;
+      out += `[h3]✘ Puntos Negativos (-${m.pointsNegSum} pts)[/h3]\n[list]\n`;
       workObj.negatives.forEach((n) => {
         out += `[*] [b][${n.weight}/5][/b] ${n.text}\n`;
       });
@@ -380,15 +512,23 @@ export function buildFormattedTextForWork(
     }
     out += `Estado: ${scopeText}\n`;
     if (workObj.duration) out += `Progreso: ${workObj.duration}\n`;
-    out += `PUNTAJE FINAL: ${scoreStr}\n`;
+    out += `ANÁLISIS POR PUNTOS FINAL: ${scoreStr}\n`;
     out += `============================================\n\n`;
 
     if ((workObj.verdictText || '').trim()) {
       out += `${workObj.verdictText.trim()}\n\n`;
     }
 
+    if (ratedSections.length > 0) {
+      out += `APARTADOS EVALUADOS (Prom: ${m.sectionsAvg5 ?? '--'}/5):\n`;
+      ratedSections.forEach((sec) => {
+        out += `  • ${sec.icon} ${sec.title}: ${sec.rating}/5\n`;
+      });
+      out += `\n`;
+    }
+
     if ((workObj.positives || []).length > 0) {
-      out += `PUNTOS POSITIVOS (+${m.posSum} pts):\n`;
+      out += `PUNTOS POSITIVOS (+${m.pointsPosSum} pts):\n`;
       workObj.positives.forEach((p) => {
         out += `  + [${p.weight}/5] ${p.text}\n`;
       });
@@ -396,7 +536,7 @@ export function buildFormattedTextForWork(
     }
 
     if ((workObj.negatives || []).length > 0) {
-      out += `PUNTOS NEGATIVOS (-${m.negSum} pts):\n`;
+      out += `PUNTOS NEGATIVOS (-${m.pointsNegSum} pts):\n`;
       workObj.negatives.forEach((n) => {
         out += `  - [${n.weight}/5] ${n.text}\n`;
       });
@@ -438,7 +578,13 @@ export function buildWorkProfileId(
       ? 'pelicula'
       : category === 'Serie'
         ? 'serie'
-        : 'juego';
+        : category === 'Libro'
+          ? 'libro'
+          : category === 'Página Web'
+            ? 'web'
+            : category === 'Tienda'
+              ? 'tienda'
+              : 'juego';
   const workKey = buildWorkKey(title, category);
   const titleSlug = title
     .toLowerCase()
@@ -510,11 +656,13 @@ export function aggregateCommunityWorks(
             labelColor: 'text-steam-blue',
           }
         : averageScore10 !== null
-          ? getSteamLabelFromPercent(avgPosPercent, false)
+          ? getVerdictLabelFromPercent(avgPosPercent, false)
           : {steamLabel: 'Sin puntaje numérico', labelColor: 'text-steam-muted'};
 
     const title = profile?.title || sorted[0]?.title || 'Obra sin título';
-    const category = profile?.category || sorted[0]?.category || 'Videojuego';
+    const category = normalizeMediaCategory(
+      profile?.category || sorted[0]?.category,
+    );
 
     aggregates.push({
       workKey,
@@ -539,9 +687,13 @@ export function aggregateCommunityWorks(
     });
   });
 
+  // Orden de popularidad: 1° Mayor cantidad de reseñas, 2° Suma total de puntos, 3° Promedio
   return aggregates.sort((a, b) => {
     if (b.posts.length !== a.posts.length) {
       return b.posts.length - a.posts.length;
+    }
+    if (b.sumScores !== a.sumScores) {
+      return b.sumScores - a.sumScores;
     }
     if ((b.averageScore10 ?? -1) !== (a.averageScore10 ?? -1)) {
       return (b.averageScore10 ?? -1) - (a.averageScore10 ?? -1);

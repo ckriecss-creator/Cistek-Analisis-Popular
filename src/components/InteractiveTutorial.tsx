@@ -32,16 +32,16 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     targetId: 'tour-ficha',
     badge: 'Paso 3 de 9 • Ficha Técnica',
-    title: '1. Ficha Técnica y Estado de Avance',
+    title: '1. Ficha Técnica y Búsqueda Global',
     description:
-      'Registra el título, medio (Juego, Cine o Serie), plataforma y horas o episodios. Elige si sigues "En Progreso / Sin Terminar" o si ya está "Completado / Terminado".',
+      'Elige entre Videojuego, Película, Serie, Libro, Página Web o Tienda. Al escribir el nombre busca en internet y vincula su perfil comunitario automáticamente.',
   },
   {
     targetId: 'tour-sessions',
     badge: 'Paso 4 de 9 • Bitácora',
     title: '2. Bitácora de Sesiones',
     description:
-      'Guarda apuntes rápidos después de cada partida o episodio. Luego puedes convertir cualquier sesión en un punto "+ Positivo" o "+ Negativo" con un solo clic.',
+      'Guarda apuntes rápidos después de cada partida, capítulo, lectura o uso. Luego puedes convertir cualquier sesión en un punto "+ Positivo" o "+ Negativo" con un solo clic.',
   },
   {
     targetId: 'tour-points',
@@ -53,30 +53,30 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     targetId: 'tour-sections',
     badge: 'Paso 6 de 9 • Apartados',
-    title: '4. Apartados Detallados Personalizables',
+    title: '4. Apartados Detallados (Suman al Veredicto)',
     description:
-      'Usa plantillas de Juego o Cine/Series, edita los títulos de cada apartado, reordénalos, dales nota del 1/5 al 5/5 o agrega tus propios apartados personalizados.',
+      'Usa plantillas de Juego, Cine/Series, Libro, Página Web o Tienda. Cada nota del 1/5 al 5/5 que asignes en los apartados también suma de forma justa en el puntaje final.',
   },
   {
     targetId: 'tour-verdict',
-    badge: 'Paso 7 de 9 • Motor Steam',
-    title: 'Veredicto Ponderado Estilo Steam',
+    badge: 'Paso 7 de 9 • Análisis por Puntos Final',
+    title: 'Análisis por Puntos Final',
     description:
-      'Calcula automáticamente tu calificación sobre 10, la barra de porcentaje positivo vs negativo, la etiqueta estilo Steam y alertas especiales si hay fallos graves (4/5 o 5/5).',
+      'Combina tus Puntos (+/-) y las notas de tus Apartados Detallados para calcular tu calificación sobre 10, porcentaje positivo/negativo, veredicto y alertas por fallos graves (4/5 o 5/5).',
   },
   {
     targetId: 'tour-generator',
-    badge: 'Paso 8 de 9 • Opinión y Guardado',
-    title: '5. Generador de Opinión, Guardado y Publicación',
+    badge: 'Paso 8 de 9 • Opinión, Redes y Guardado',
+    title: '5. Generador, Compartir en Redes y Guardado Offline',
     description:
-      'Redacta tu crítica en 3 modos: Solo Manual, IA Completa o Híbrido (Tú + IA). Cópiala en Texto Limpio o BBCode Steam, guárdala para continuar después, finalízala o publícala en el Servidor Comunitario.',
+      'Redacta tu crítica en 3 modos (Manual, IA o Híbrido), compártela directo en Facebook, Instagram o X, o guárdala offline en Android/PC: se subirá sola a tu cuenta Google al reconectar.',
   },
   {
     targetId: 'tour-community-header',
-    badge: 'Paso 9 de 9 • Servidor y Herramientas',
-    title: 'Servidor Comunitario, Historial, Respaldo y App',
+    badge: 'Paso 9 de 9 • Servidor y Apps',
+    title: 'Comunidad (Podio), Historial, APK y .EXE',
     description:
-      'En "Comunidad" ves reseñas de otros usuarios y el Puntaje General sumado entre todos. En "Mis Obras" retomas análisis guardados, en "Respaldo Externo" exportas .json/.txt, y en "App .EXE / Móvil" la instalas en Android, iOS o Windows.',
+      'En "Comunidad" ves el Podio Primero/Segundo/Tercero por popularidad y el Puntaje General. En ".EXE / Móvil" puedes instalar en Android/iOS o generar el paquete APK y .EXE conectado al mismo servidor.',
   },
 ];
 
