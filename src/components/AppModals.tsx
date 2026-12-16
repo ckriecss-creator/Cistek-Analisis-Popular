@@ -996,6 +996,24 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Compilación automática desde GitHub */}
+        <div className="bg-[#101822] border border-steam-blue/25 rounded-lg p-3 space-y-1 text-[11px] text-steam-muted leading-relaxed">
+          <div className="font-bold text-white">
+            ¿Usas GitHub? Compila el .APK y .EXE directo en la web
+          </div>
+          <p>
+            El repositorio incluye{' '}
+            <span className="text-steam-blue font-semibold">
+              .github/workflows/build-apk-exe.yml
+            </span>
+            . Sube tus cambios a GitHub, entra a la pestaña{' '}
+            <strong className="text-white">Actions</strong> →{' '}
+            <strong className="text-white">Build Android APK &amp; Windows EXE</strong>{' '}
+            → <strong className="text-white">Run workflow</strong> y descarga ambos
+            archivos en la sección <strong className="text-white">Artifacts</strong>.
+          </p>
+        </div>
       </div>
     </div>
   );

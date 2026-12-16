@@ -1,0 +1,186 @@
+name: Build Android APK & Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'URL compartida del servidor (Publicada en AI Studio)'
+        required: true
+        default: 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-apk-exe.yml'
+
+jobs:
+  build-android-apk:
+    name: Compilar Android (.APK)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Preparar proyecto Android Capacitor
+        env:
+          APP_URL: ${{ inputs.app_url || 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app' }}
+        run: |
+          mkdir -p mobile-apk/www
+          echo '<!doctype html><html><body>Cargando Cisteks Studio Analysis...</body></html>' > mobile-apk/www/index.html
+          cd mobile-apk
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          node -e '
+            const fs = require("fs");
+            const appUrl = process.env.APP_URL;
+            const host = new URL(appUrl).hostname;
+            const cfg = {
+              appId: "com.cisteks.studio.analysis",
+              appName: "Cisteks Studio Analysis",
+              webDir: "www",
+              server: {
+                url: appUrl,
+                cleartext: false,
+                allowNavigation: [host, "accounts.google.com", "*.firebaseapp.com", "*.google.com"]
+              }
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+          '
+          npx cap add android
+          if [ -f "../public/pwa-512x512.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26 || true
+            for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+              dir="android/app/src/main/res/mipmap-$density"
+              if [ -d "$dir" ]; then
+                rm -f "$dir"/ic_launcher*.webp || true
+                cp "../public/pwa-512x512.png" "$dir/ic_launcher.png" || true
+                cp "../public/pwa-512x512.png" "$dir/ic_launcher_round.png" || true
+              fi
+            done
+          fi
+
+      - name: Compilar APK con Gradle
+        run: |
+          cd mobile-apk/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Cisteks-Studio-Analysis.apk
+
+      - name: Subir APK descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Android-APK
+          path: Cisteks-Studio-Analysis.apk
+          retention-days: 30
+
+  build-windows-exe:
+    name: Compilar Windows (.EXE)
+    runs-on: windows-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Preparar envoltorio Electron (.EXE)
+        shell: bash
+        env:
+          APP_URL: ${{ inputs.app_url || 'https://ais-pre-vmaclydkkdjbwtvug3pngb-597411182357.us-west1.run.app' }}
+        run: |
+          mkdir -p win-exe
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+          const appUrl = process.env.APP_URL;
+          const hasIcon = fs.existsSync(path.join("public", "pwa-512x512.png"));
+
+          const pkg = {
+            name: "cisteks-studio-analysis",
+            version: "2.0.0",
+            description: "Cisteks Studio Analysis Desktop",
+            author: "Cisteks Studio",
+            license: "MIT",
+            main: "main.js",
+            build: {
+              appId: "com.cisteks.studio.analysis",
+              productName: "Cisteks Studio Analysis",
+              files: ["main.js", "package.json"],
+              win: {
+                target: ["portable"],
+                ...(hasIcon ? { icon: "../public/pwa-512x512.png" } : {})
+              },
+              portable: {
+                artifactName: "Cisteks-Studio-Analysis.exe"
+              }
+            }
+          };
+
+          const mainJs = `const { app, BrowserWindow, shell } = require("electron");
+          const APP_URL = ${JSON.stringify(appUrl)};
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 840,
+              minWidth: 960,
+              minHeight: 640,
+              autoHideMenuBar: true,
+              title: "Cisteks Studio Analysis",
+              webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true
+              }
+            });
+
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              if (
+                url.startsWith(APP_URL) ||
+                url.includes("accounts.google.com") ||
+                url.includes("firebaseapp.com")
+              ) {
+                return { action: "allow" };
+              }
+              shell.openExternal(url);
+              return { action: "deny" };
+            });
+
+            win.loadURL(APP_URL);
+          }
+
+          app.whenReady().then(createWindow);
+          app.on("window-all-closed", () => {
+            if (process.platform !== "darwin") app.quit();
+          });
+          `;
+
+          fs.writeFileSync(path.join("win-exe", "package.json"), JSON.stringify(pkg, null, 2));
+          fs.writeFileSync(path.join("win-exe", "main.js"), mainJs);
+          EOF
+
+      - name: Compilar .EXE Portable
+        shell: bash
+        run: |
+          cd win-exe
+          npm install --save-dev electron@33 electron-builder@25
+          npx electron-builder --win portable
+
+      - name: Subir .EXE descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Windows-EXE
+          path: win-exe/dist/Cisteks-Studio-Analysis.exe
+          retention-days: 30

@@ -10,7 +10,11 @@ export const SHARED_APP_URL =
 export function resolveShareAppUrl(): string {
   if (typeof window === 'undefined') return SHARED_APP_URL;
   const origin = window.location.origin;
-  if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+  if (
+    origin.includes('localhost') ||
+    origin.includes('127.0.0.1') ||
+    origin.includes('ais-dev-')
+  ) {
     return SHARED_APP_URL;
   }
   return origin;

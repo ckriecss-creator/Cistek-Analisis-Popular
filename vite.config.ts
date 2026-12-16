@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'Cisteks Studio Analysis',
           short_name: 'Cisteks',
           description:
-            'Análisis de videojuegos, películas y series estilo Steam con bitácora de sesiones, servidor comunitario y sincronización en la nube.',
+            'Análisis por puntos de videojuegos, cine, series, libros, páginas web y tiendas con bitácora, servidor comunitario y sincronización en la nube.',
           theme_color: '#171a21',
           background_color: '#1b2838',
           display: 'standalone',

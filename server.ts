@@ -534,6 +534,38 @@ async function startServer() {
     }
   });
 
+  app.get('/manifest.webmanifest', (_req, res) => {
+    const distManifest = path.resolve(__dirname, 'dist', 'manifest.webmanifest');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    if (fs.existsSync(distManifest)) {
+      res.sendFile(distManifest);
+      return;
+    }
+    res.json({
+      id: '/',
+      name: 'Cisteks Studio Analysis',
+      short_name: 'Cisteks',
+      description:
+        'Análisis por puntos de videojuegos, cine, series, libros, páginas web y tiendas con bitácora, servidor comunitario y sincronización en la nube.',
+      theme_color: '#171a21',
+      background_color: '#1b2838',
+      display: 'standalone',
+      start_url: '/',
+      scope: '/',
+      orientation: 'portrait-primary',
+      icons: [
+        {src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any'},
+        {src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any'},
+        {
+          src: '/pwa-maskable-512x512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
+        },
+      ],
+    });
+  });
+
   if (!isProduction) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
