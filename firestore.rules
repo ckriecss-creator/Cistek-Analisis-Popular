@@ -143,6 +143,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: WorkProfile (Canonical Shared Media Profile, Zero PII)
+    function isValidWorkProfile(data, profileId) {
+      return data.keys().hasAll([
+          'id', 'workKey', 'title', 'category', 'platform', 'genre', 'releaseYear',
+          'coverImage', 'summary', 'source', 'externalId', 'isPublic',
+          'createdByUid', 'createdByName', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'workKey', 'title', 'category', 'platform', 'genre', 'releaseYear',
+          'coverImage', 'summary', 'source', 'externalId', 'isPublic',
+          'createdByUid', 'createdByName', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == profileId && isValidId(data.id)
+        && data.workKey is string && data.workKey.size() >= 1 && data.workKey.size() <= 280
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
+        && data.category in ['Videojuego', 'Película', 'Serie']
+        && data.platform is string && data.platform.size() <= 150
+        && data.genre is string && data.genre.size() <= 150
+        && data.releaseYear is string && data.releaseYear.size() <= 20
+        && data.coverImage is string && data.coverImage.size() <= 800
+        && data.summary is string && data.summary.size() <= 1500
+        && data.source is string && data.source.size() <= 60
+        && data.externalId is string && data.externalId.size() <= 120
+        && data.isPublic == true
+        && data.createdByUid is string && data.createdByUid == request.auth.uid && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -241,6 +272,35 @@ service cloud.firestore {
       allow delete: if isValidId(postId)
         && isVerifiedUser()
         && existing().authorUid == request.auth.uid;
+    }
+
+    // Perfiles Canónicos de Obras (Juegos, Películas y Series) para agrupar calificaciones
+    match /workProfiles/{profileId} {
+      allow get: if isValidId(profileId) && resource.data.isPublic == true;
+      allow list: if resource.data.isPublic == true;
+      allow create: if isValidId(profileId)
+        && isVerifiedUser()
+        && isValidWorkProfile(incoming(), profileId)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(profileId)
+        && isVerifiedUser()
+        && existing().createdByUid == request.auth.uid
+        && isValidWorkProfile(incoming(), profileId)
+        && incoming().id == existing().id
+        && incoming().workKey == existing().workKey
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'platform', 'genre', 'releaseYear',
+          'coverImage', 'summary', 'source', 'externalId', 'isPublic',
+          'createdByName', 'clientUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(profileId)
+        && isVerifiedUser()
+        && existing().createdByUid == request.auth.uid;
     }
   }
 }

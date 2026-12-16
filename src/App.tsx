@@ -44,6 +44,7 @@ import {
   deleteCommunityPost,
   deleteReviewFromCloud,
   ensureUserProfile,
+  ensureWorkProfileInCloud,
   fetchUserReviewsOnce,
   loadUserWorkspaceFromCloud,
   markTutorialCompletedInCloud,
@@ -52,18 +53,25 @@ import {
   saveWorkspaceToCloud,
   subscribeToCommunityPosts,
   subscribeToUserReviews,
+  subscribeToWorkProfiles,
 } from './services/cloudSync';
 import type {
   AuthChoiceMode,
   CommunityPost,
+  CommunityWorkAggregate,
   GenerationMode,
   MediaCategory,
+  MediaSearchResult,
   ReviewItem,
+  WorkProfile,
   WorkspaceState,
 } from './types/review';
 import {
+  aggregateCommunityWorks,
   buildFormattedTextForWork,
   buildOfflineSmartOpinion,
+  buildWorkKey,
+  buildWorkProfileId,
   calculateMetricsForTab,
   compileManualSections,
   createBlankReviewObject,
@@ -89,6 +97,7 @@ import {HistoryDrawer} from './components/HistoryDrawer';
 import {InteractiveTutorial} from './components/InteractiveTutorial';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PWAInstallButton} from './components/PWAInstallButton';
+import {TitleSearchInput} from './components/TitleSearchInput';
 
 interface ToastItem {
   id: string;
@@ -219,6 +228,10 @@ function DashboardApp() {
   const [showExeModal, setShowExeModal] = useState(false);
   const [showCommunityModal, setShowCommunityModal] = useState(false);
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
+  const [workProfiles, setWorkProfiles] = useState<WorkProfile[]>([]);
+  const [communityInitialWorkKey, setCommunityInitialWorkKey] = useState<
+    string | null
+  >(null);
   const [publishingCommunity, setPublishingCommunity] = useState(false);
   const [cloudTutorialCompleted, setCloudTutorialCompleted] = useState<
     boolean | null
@@ -464,7 +477,7 @@ function DashboardApp() {
     };
   }, []);
 
-  // Suscripción en tiempo real al Servidor Comunitario (público para todos)
+  // Suscripción en tiempo real al Servidor Comunitario (reseñas y perfiles canónicos)
   useEffect(() => {
     const unsubCommunity = subscribeToCommunityPosts(
       (posts) => {
@@ -474,8 +487,24 @@ function DashboardApp() {
         console.error('Community subscription error:', err);
       },
     );
-    return () => unsubCommunity();
+    const unsubProfiles = subscribeToWorkProfiles(
+      (profiles) => {
+        setWorkProfiles(profiles);
+      },
+      (err) => {
+        console.error('WorkProfiles subscription error:', err);
+      },
+    );
+    return () => {
+      unsubCommunity();
+      unsubProfiles();
+    };
   }, []);
+
+  const communityWorks = useMemo(
+    () => aggregateCommunityWorks(communityPosts, workProfiles),
+    [communityPosts, workProfiles],
+  );
 
   // Tutorial interactivo: solo en la primera sesión (después del registro si usa Google)
   const tutorialAutoShownRef = useRef(false);
@@ -1263,8 +1292,224 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
   };
 
   // ==========================================
-  // SERVIDOR COMUNITARIO (PUBLICAR / ELIMINAR)
+  // SERVIDOR COMUNITARIO (PERFILES, PUBLICAR Y ANALIZAR)
   // ==========================================
+  const handleSelectMediaFromSearch = async (item: MediaSearchResult) => {
+    const targetCategory = item.category;
+    const workKey = item.workKey || buildWorkKey(item.title, targetCategory);
+    const profileId =
+      item.workProfileId || buildWorkProfileId(item.title, targetCategory);
+    const currentTabId = activeTab.id;
+
+    let resolvedPlatform = item.platform || '';
+    let resolvedGenre = item.genre || '';
+    let resolvedYear = item.releaseYear || '';
+    let resolvedCover = item.coverImage || '';
+    let resolvedSummary = item.summary || '';
+
+    updateActiveTab(
+      (tab) => {
+        const allEmpty = (tab.sections || []).every(
+          (s) => !(s.content || '').trim() && !s.rating,
+        );
+        const nextSections =
+          allEmpty && tab.category !== targetCategory
+            ? createSectionsFromPreset(
+                targetCategory === 'Videojuego'
+                  ? PRESET_SECTIONS_GAME
+                  : PRESET_SECTIONS_MEDIA,
+              )
+            : tab.sections;
+        return {
+          ...tab,
+          title: item.title,
+          category: targetCategory,
+          platform: resolvedPlatform || tab.platform,
+          genre: resolvedGenre || tab.genre,
+          sections: nextSections,
+          workProfileId: profileId,
+          workKey,
+          coverImage: resolvedCover || tab.coverImage || '',
+          releaseYear: resolvedYear || tab.releaseYear || '',
+          summary: resolvedSummary || tab.summary || '',
+          externalSource: item.source,
+          externalId: item.externalId,
+        };
+      },
+      {immediateCloud: true},
+    );
+
+    // Enriquecer detalles de Steam si faltan género o sinopsis
+    if (
+      item.source === 'steam' &&
+      item.externalId.startsWith('steam_') &&
+      (!resolvedGenre || !resolvedSummary)
+    ) {
+      try {
+        const detailRes = await fetch(
+          `/api/media-details?externalId=${encodeURIComponent(item.externalId)}`,
+        );
+        if (detailRes.ok) {
+          const detailData = await detailRes.json();
+          if (detailData?.details) {
+            resolvedPlatform = detailData.details.platform || resolvedPlatform;
+            resolvedGenre = detailData.details.genre || resolvedGenre;
+            resolvedYear = detailData.details.releaseYear || resolvedYear;
+            resolvedCover = detailData.details.coverImage || resolvedCover;
+            resolvedSummary = detailData.details.summary || resolvedSummary;
+
+            updateActiveTab(
+              (tab) =>
+                tab.id === currentTabId && tab.workProfileId === profileId
+                  ? {
+                      ...tab,
+                      platform: resolvedPlatform || tab.platform,
+                      genre: resolvedGenre || tab.genre,
+                      coverImage: resolvedCover || tab.coverImage || '',
+                      releaseYear: resolvedYear || tab.releaseYear || '',
+                      summary: resolvedSummary || tab.summary || '',
+                    }
+                  : tab,
+              {immediateCloud: true},
+            );
+          }
+        }
+      } catch {
+        // Ignorar si falla enriquecimiento opcional
+      }
+    }
+
+    if (user) {
+      try {
+        const {profile, created} = await ensureWorkProfileInCloud(user, {
+          title: item.title,
+          category: targetCategory,
+          platform: resolvedPlatform,
+          genre: resolvedGenre,
+          releaseYear: resolvedYear,
+          coverImage: resolvedCover,
+          summary: resolvedSummary,
+          source: item.source,
+          externalId: item.externalId,
+          workKey,
+        });
+
+        updateActiveTab(
+          (tab) =>
+            tab.id === currentTabId
+              ? {
+                  ...tab,
+                  workProfileId: profile.id,
+                  workKey: profile.workKey,
+                }
+              : tab,
+          {immediateCloud: true},
+        );
+
+        showToast(
+          created
+            ? `Perfil comunitario creado para "${profile.title}". Las calificaciones se sumarán en su ficha.`
+            : `Perfil comunitario vinculado: "${profile.title}".`,
+          'success',
+        );
+      } catch (err) {
+        console.error('Error ensuring work profile:', err);
+        showToast(
+          `Ficha completada para "${item.title}".`,
+          'info',
+        );
+      }
+    } else {
+      showToast(
+        `Ficha completada para "${item.title}". Inicia sesión con Google para sincronizar su perfil comunitario.`,
+        'info',
+      );
+    }
+  };
+
+  const handleUnlinkWorkProfile = () => {
+    updateActiveTab(
+      (tab) => ({
+        ...tab,
+        workProfileId: '',
+        workKey: '',
+        coverImage: '',
+        releaseYear: '',
+        summary: '',
+        externalSource: '',
+        externalId: '',
+      }),
+      {immediateCloud: true},
+    );
+    showToast('Perfil comunitario desvinculado de esta pestaña.', 'info');
+  };
+
+  const handleOpenActiveCommunityProfile = () => {
+    const key =
+      activeTab.workKey || buildWorkKey(activeTab.title, activeTab.category);
+    setCommunityInitialWorkKey(key);
+    setShowCommunityModal(true);
+  };
+
+  const handleAnalyzeWorkFromCommunity = (work: CommunityWorkAggregate) => {
+    const existingIdx = workspace.tabs.findIndex(
+      (t) =>
+        (t.workProfileId && t.workProfileId === work.workProfileId) ||
+        buildWorkKey(t.title, t.category) === work.workKey,
+    );
+
+    if (existingIdx >= 0) {
+      const nextWs: WorkspaceState = {
+        ...workspace,
+        activeTabIndex: existingIdx,
+      };
+      setWorkspace(nextWs);
+      persistWorkspaceAndDb(nextWs, {immediateCloud: true});
+      setShowCommunityModal(false);
+      setCommunityInitialWorkKey(null);
+      showToast(
+        `"${work.title}" ya estaba abierta en la pestaña #${existingIdx + 1}.`,
+        'info',
+      );
+      return;
+    }
+
+    const baseTab = createBlankReviewObject(work.category);
+    const preparedTab: ReviewItem = {
+      ...baseTab,
+      title: work.title,
+      category: work.category,
+      platform: work.platform || '',
+      genre: work.genre || '',
+      workProfileId: work.workProfileId,
+      workKey: work.workKey,
+      coverImage: work.coverImage || '',
+      releaseYear: work.releaseYear || '',
+      summary: work.summary || '',
+      externalSource: work.source || 'community',
+    };
+
+    let nextWs: WorkspaceState;
+    if (!tabHasUserContent(activeTab)) {
+      const nextTabs = workspace.tabs.map((t, i) =>
+        i === workspace.activeTabIndex ? {...preparedTab, id: t.id} : t,
+      );
+      nextWs = {tabs: nextTabs, activeTabIndex: workspace.activeTabIndex};
+    } else {
+      const nextTabs = [...workspace.tabs, preparedTab];
+      nextWs = {tabs: nextTabs, activeTabIndex: nextTabs.length - 1};
+    }
+
+    setWorkspace(nextWs);
+    persistWorkspaceAndDb(nextWs, {immediateCloud: true});
+    setShowCommunityModal(false);
+    setCommunityInitialWorkKey(null);
+    showToast(
+      `"${work.title}" vinculada a tu espacio de análisis para calificar.`,
+      'success',
+    );
+  };
+
   const handlePublishReviewToCommunity = async (reviewToPublish: ReviewItem) => {
     if (!user) {
       showToast(
@@ -1283,6 +1528,10 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     setPublishingCommunity(true);
     try {
       await publishReviewToCommunity(user, reviewToPublish);
+      const key =
+        reviewToPublish.workKey ||
+        buildWorkKey(reviewToPublish.title, reviewToPublish.category);
+      setCommunityInitialWorkKey(key);
       showToast(
         `"${reviewToPublish.title || reviewToPublish.category}" publicada en el Servidor Comunitario.`,
         'success',
@@ -1931,20 +2180,43 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
                     htmlFor="workTitle"
                     className="block text-xs font-medium text-steam-muted mb-1.5"
                   >
-                    Título de la Obra
+                    Título de la Obra (Busca en Internet y Comunidad)
                   </label>
-                  <input
-                    type="text"
-                    id="workTitle"
+                  <TitleSearchInput
                     value={activeTab.title}
-                    onChange={(e) =>
-                      updateActiveTab((tab) => ({...tab, title: e.target.value}))
+                    category={activeTab.category}
+                    linkedProfileId={activeTab.workProfileId}
+                    linkedCoverImage={activeTab.coverImage}
+                    linkedReleaseYear={activeTab.releaseYear}
+                    communityWorks={communityWorks}
+                    onChangeTitle={(nextTitle) =>
+                      updateActiveTab((tab) => {
+                        const keepLink =
+                          tab.workProfileId &&
+                          buildWorkKey(nextTitle, tab.category) === tab.workKey;
+                        return {
+                          ...tab,
+                          title: nextTitle,
+                          ...(keepLink
+                            ? {}
+                            : {
+                                workProfileId: '',
+                                workKey: '',
+                                coverImage: '',
+                                releaseYear: '',
+                                summary: '',
+                                externalSource: '',
+                                externalId: '',
+                              }),
+                        };
+                      })
                     }
-                    onBlur={() =>
+                    onBlurTitle={() =>
                       persistWorkspaceAndDb(workspace, {immediateCloud: true})
                     }
-                    placeholder="Ej. Elden Ring, Severance, Dune: Parte Dos..."
-                    className="w-full bg-[#101822] border border-steam-cardLight focus:border-steam-blue rounded px-3.5 py-2.5 text-sm text-white placeholder-steam-muted/50 focus:outline-none transition"
+                    onSelectWork={handleSelectMediaFromSearch}
+                    onUnlinkProfile={handleUnlinkWorkProfile}
+                    onOpenCommunityProfile={handleOpenActiveCommunityProfile}
                   />
                 </div>
 
@@ -3261,12 +3533,18 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
         isOpen={showCommunityModal}
         user={user}
         posts={communityPosts}
+        workProfiles={workProfiles}
+        initialWorkKey={communityInitialWorkKey}
         publishing={publishingCommunity}
         canPublishActiveTab={tabHasUserContent(activeTab)}
         activeTabTitle={activeTab.title}
-        onClose={() => setShowCommunityModal(false)}
+        onClose={() => {
+          setShowCommunityModal(false);
+          setCommunityInitialWorkKey(null);
+        }}
         onPublishActiveTab={() => handlePublishReviewToCommunity(activeTab)}
         onDeletePost={handleDeleteCommunityPost}
+        onAnalyzeWork={handleAnalyzeWorkFromCommunity}
         onSignInGoogle={handleSignInGoogle}
       />
 

@@ -5,6 +5,7 @@ import type {
   CommunityWorkAggregate,
   MediaCategory,
   ReviewItem,
+  WorkProfile,
 } from '../types/review';
 
 export const STORAGE_KEYS = {
@@ -115,6 +116,27 @@ export function normalizeReviewItem(raw: Partial<ReviewItem>): ReviewItem {
       typeof raw.updatedAt === 'string'
         ? raw.updatedAt
         : new Date().toISOString(),
+    ...(typeof raw.workProfileId === 'string' && raw.workProfileId
+      ? {workProfileId: raw.workProfileId}
+      : {}),
+    ...(typeof raw.workKey === 'string' && raw.workKey
+      ? {workKey: raw.workKey}
+      : {}),
+    ...(typeof raw.coverImage === 'string' && raw.coverImage
+      ? {coverImage: raw.coverImage}
+      : {}),
+    ...(typeof raw.releaseYear === 'string' && raw.releaseYear
+      ? {releaseYear: raw.releaseYear}
+      : {}),
+    ...(typeof raw.summary === 'string' && raw.summary
+      ? {summary: raw.summary}
+      : {}),
+    ...(typeof raw.externalSource === 'string' && raw.externalSource
+      ? {externalSource: raw.externalSource}
+      : {}),
+    ...(typeof raw.externalId === 'string' && raw.externalId
+      ? {externalId: raw.externalId}
+      : {}),
   };
 }
 
@@ -392,29 +414,78 @@ export function buildWorkKey(title: string, category: MediaCategory): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return `${category}::${cleanTitle || 'sin titulo'}`.slice(0, 280);
 }
 
+function shortHashHex(input: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0').slice(0, 6);
+}
+
+export function buildWorkProfileId(
+  title: string,
+  category: MediaCategory,
+): string {
+  const catSlug =
+    category === 'Película'
+      ? 'pelicula'
+      : category === 'Serie'
+        ? 'serie'
+        : 'juego';
+  const workKey = buildWorkKey(title, category);
+  const titleSlug = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 72);
+  const hash = shortHashHex(workKey);
+  return `wp_${catSlug}_${titleSlug || 'obra'}_${hash}`.slice(0, 128);
+}
+
 export function aggregateCommunityWorks(
   posts: CommunityPost[],
+  workProfiles: WorkProfile[] = [],
 ): CommunityWorkAggregate[] {
-  const map = new Map<string, CommunityPost[]>();
+  const profileByKey = new Map<string, WorkProfile>();
+  workProfiles.forEach((profile) => {
+    const key =
+      profile.workKey || buildWorkKey(profile.title, profile.category);
+    if (!profileByKey.has(key)) {
+      profileByKey.set(key, profile);
+    }
+  });
 
+  const postsByKey = new Map<string, CommunityPost[]>();
   posts.forEach((post) => {
     const key = post.workKey || buildWorkKey(post.title, post.category);
-    const arr = map.get(key) || [];
+    const arr = postsByKey.get(key) || [];
     arr.push(post);
-    map.set(key, arr);
+    postsByKey.set(key, arr);
   });
+
+  const allKeys = new Set<string>([
+    ...profileByKey.keys(),
+    ...postsByKey.keys(),
+  ]);
 
   const aggregates: CommunityWorkAggregate[] = [];
 
-  map.forEach((workPosts, workKey) => {
+  allKeys.forEach((workKey) => {
+    const profile = profileByKey.get(workKey);
+    const workPosts = postsByKey.get(workKey) || [];
     const sorted = [...workPosts].sort((a, b) =>
       (b.clientUpdatedAt || '').localeCompare(a.clientUpdatedAt || ''),
     );
+
     const rated = sorted.filter(
       (p) => typeof p.score10 === 'number' && !Number.isNaN(p.score10),
     );
@@ -433,14 +504,29 @@ export function aggregateCommunityWorks(
         : 0;
 
     const {steamLabel, labelColor} =
-      averageScore10 !== null
-        ? getSteamLabelFromPercent(avgPosPercent, false)
-        : {steamLabel: 'Sin puntaje numérico', labelColor: 'text-steam-muted'};
+      sorted.length === 0
+        ? {
+            steamLabel: 'Perfil creado · Esperando reseñas',
+            labelColor: 'text-steam-blue',
+          }
+        : averageScore10 !== null
+          ? getSteamLabelFromPercent(avgPosPercent, false)
+          : {steamLabel: 'Sin puntaje numérico', labelColor: 'text-steam-muted'};
+
+    const title = profile?.title || sorted[0]?.title || 'Obra sin título';
+    const category = profile?.category || sorted[0]?.category || 'Videojuego';
 
     aggregates.push({
       workKey,
-      title: sorted[0]?.title || 'Obra sin título',
-      category: sorted[0]?.category || 'Videojuego',
+      workProfileId: profile?.id || buildWorkProfileId(title, category),
+      title,
+      category,
+      platform: profile?.platform || sorted[0]?.platform || '',
+      genre: profile?.genre || sorted[0]?.genre || '',
+      releaseYear: profile?.releaseYear || '',
+      coverImage: profile?.coverImage || '',
+      summary: profile?.summary || '',
+      source: profile?.source || (sorted.length > 0 ? 'community' : ''),
       posts: sorted,
       ratedCount: rated.length,
       sumScores,
@@ -448,7 +534,8 @@ export function aggregateCommunityWorks(
       averagePosPercent: avgPosPercent,
       steamLabel,
       labelColor,
-      latestUpdatedAt: sorted[0]?.clientUpdatedAt || '',
+      latestUpdatedAt:
+        sorted[0]?.clientUpdatedAt || profile?.clientUpdatedAt || '',
     });
   });
 
@@ -456,6 +543,9 @@ export function aggregateCommunityWorks(
     if (b.posts.length !== a.posts.length) {
       return b.posts.length - a.posts.length;
     }
-    return (b.averageScore10 ?? -1) - (a.averageScore10 ?? -1);
+    if ((b.averageScore10 ?? -1) !== (a.averageScore10 ?? -1)) {
+      return (b.averageScore10 ?? -1) - (a.averageScore10 ?? -1);
+    }
+    return (b.latestUpdatedAt || '').localeCompare(a.latestUpdatedAt || '');
   });
 }

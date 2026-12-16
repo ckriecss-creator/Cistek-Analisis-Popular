@@ -372,6 +372,118 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkProfile": {
+      "title": "WorkProfile",
+      "description": "Shared canonical profile for a game, movie, or series discovered via internet search or created by users, grouping community reviews and ratings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deterministic profile ID matching the Firestore document ID."
+        },
+        "workKey": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "Canonical normalized key (category::title) linking CommunityPost documents."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Official title of the game, movie, or series."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Videojuego", "Película", "Serie"],
+          "description": "Media category."
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Platforms or streaming network."
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Genre or studio."
+        },
+        "releaseYear": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Release year."
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Public poster or cover image URL."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Brief description of the work."
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Catalog source identifier."
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "External catalog identifier."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Always true so public list/get queries can read work profiles."
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the user who generated this profile."
+        },
+        "createdByName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Public display name of the user who generated this profile."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "ISO timestamp string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "workKey",
+        "title",
+        "category",
+        "platform",
+        "genre",
+        "releaseYear",
+        "coverImage",
+        "summary",
+        "source",
+        "externalId",
+        "isPublic",
+        "createdByUid",
+        "createdByName",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -390,6 +502,10 @@
     "/communityReviews/{postId}": {
       "schema": { "$ref": "#/entities/CommunityPost" },
       "description": "Publicly shared reviews for community feed and aggregated community scores."
+    },
+    "/workProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/WorkProfile" },
+      "description": "Canonical public profiles of games, movies, and series aggregating community ratings."
     }
   }
 }

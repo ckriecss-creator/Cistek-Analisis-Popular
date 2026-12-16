@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import type {User} from 'firebase/auth';
 import {
   Award,
@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Globe,
   LogIn,
+  PenTool,
   Search,
   Send,
   ThumbsDown,
@@ -14,7 +15,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type {CommunityPost, MediaCategory} from '../types/review';
+import type {
+  CommunityPost,
+  CommunityWorkAggregate,
+  MediaCategory,
+  WorkProfile,
+} from '../types/review';
 import {
   aggregateCommunityWorks,
   getCategoryEmoji,
@@ -24,12 +30,15 @@ interface CommunityServerModalProps {
   isOpen: boolean;
   user: User | null;
   posts: CommunityPost[];
+  workProfiles: WorkProfile[];
+  initialWorkKey?: string | null;
   publishing: boolean;
   canPublishActiveTab: boolean;
   activeTabTitle: string;
   onClose: () => void;
   onPublishActiveTab: () => void;
   onDeletePost: (postId: string) => void;
+  onAnalyzeWork: (work: CommunityWorkAggregate) => void;
   onSignInGoogle: () => void;
 }
 
@@ -37,12 +46,15 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
   isOpen,
   user,
   posts,
+  workProfiles,
+  initialWorkKey,
   publishing,
   canPublishActiveTab,
   activeTabTitle,
   onClose,
   onPublishActiveTab,
   onDeletePost,
+  onAnalyzeWork,
   onSignInGoogle,
 }) => {
   const [viewMode, setViewMode] = useState<'ranking' | 'feed'>('ranking');
@@ -51,6 +63,13 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedWorkKey, setExpandedWorkKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialWorkKey) {
+      setViewMode('ranking');
+      setExpandedWorkKey(initialWorkKey);
+    }
+  }, [isOpen, initialWorkKey]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -65,9 +84,22 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
     });
   }, [posts, categoryFilter, searchQuery]);
 
+  const filteredProfiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return workProfiles.filter((wp) => {
+      if (categoryFilter !== 'ALL' && wp.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const hay =
+        `${wp.title} ${wp.platform} ${wp.genre} ${wp.releaseYear}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [workProfiles, categoryFilter, searchQuery]);
+
   const aggregatedWorks = useMemo(
-    () => aggregateCommunityWorks(filteredPosts),
-    [filteredPosts],
+    () => aggregateCommunityWorks(filteredPosts, filteredProfiles),
+    [filteredPosts, filteredProfiles],
   );
 
   if (!isOpen) return null;
@@ -86,13 +118,16 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
                 <h3 className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
                   Servidor Comunitario — Cisteks Studio Analysis
                 </h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-steam-blue/20 text-steam-blue border border-steam-blue/30">
+                  {workProfiles.length} perfiles
+                </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-steam-posBg/40 text-steam-pos border border-steam-pos/30">
-                  {posts.length} publicaciones
+                  {posts.length} reseñas
                 </span>
               </div>
               <p className="text-[11px] text-steam-muted">
-                Explora reseñas de otros usuarios y consulta el Puntaje General
-                sumado por toda la comunidad.
+                Perfiles oficiales de juegos, películas y series con el Puntaje
+                General sumado de todos los usuarios.
               </p>
             </div>
           </div>
@@ -113,12 +148,12 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
               <div className="text-xs font-bold text-white truncate">
                 {user
                   ? `Publicar tu análisis actual: "${activeTabTitle || 'Sin título'}"`
-                  : 'Inicia sesión con Google para publicar tus reseñas en el servidor'}
+                  : 'Inicia sesión con Google para generar perfiles y publicar tus reseñas'}
               </div>
               <div className="text-[11px] text-steam-muted">
                 {user
-                  ? 'Tu nota se sumará automáticamente al Puntaje General de esa obra.'
-                  : 'Como invitado puedes leer todas las reseñas y puntajes globales.'}
+                  ? 'Tu calificación se guardará en el perfil de la obra y se sumará al Puntaje General.'
+                  : 'Como invitado puedes consultar todos los perfiles, reseñas y puntajes globales.'}
               </div>
             </div>
 
@@ -127,7 +162,7 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
                 type="button"
                 disabled={publishing || !canPublishActiveTab}
                 onClick={onPublishActiveTab}
-                className="btn-steam-green px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 shadow cursor-pointer"
+                className="btn-steam-green px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 shadow cursor-pointer disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>
@@ -159,7 +194,7 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
                 }`}
               >
                 <Award className="w-3.5 h-3.5 text-steam-pos" />
-                <span>Puntaje General ({aggregatedWorks.length})</span>
+                <span>Perfiles y Puntaje ({aggregatedWorks.length})</span>
               </button>
               <button
                 type="button"
@@ -216,15 +251,17 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
 
         {/* Contenido Scrollable */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-          {filteredPosts.length === 0 ? (
+          {(viewMode === 'ranking' ? aggregatedWorks : filteredPosts).length ===
+          0 ? (
             <div className="text-center py-12 px-4 border border-dashed border-white/10 rounded-xl space-y-2">
               <Globe className="w-8 h-8 text-steam-blue mx-auto opacity-70" />
               <div className="text-sm font-bold text-white">
-                Aún no hay reseñas publicadas con este filtro
+                Aún no hay perfiles ni reseñas con este filtro
               </div>
               <p className="text-xs text-steam-muted max-w-md mx-auto">
-                Sé el primero en publicar un análisis desde tu cuenta de Google
-                para inaugurar el Puntaje General de la comunidad.
+                Escribe el nombre de un juego, película o serie en Ficha Técnica
+                para buscarlo en internet y generar automáticamente su perfil en
+                el servidor.
               </p>
             </div>
           ) : viewMode === 'ranking' ? (
@@ -241,31 +278,49 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
                     }
                     className="p-4 flex flex-wrap items-center justify-between gap-4 cursor-pointer"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-base">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      {work.coverImage ? (
+                        <img
+                          src={work.coverImage}
+                          alt={work.title}
+                          className="w-14 h-16 rounded-lg object-cover border border-white/15 shrink-0 bg-[#101822]"
+                        />
+                      ) : (
+                        <div className="w-14 h-16 rounded-lg bg-[#101822] border border-white/10 flex items-center justify-center text-2xl shrink-0">
                           {getCategoryEmoji(work.category)}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-steam-cardLight text-steam-blue">
-                          {work.category}
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#101822] text-steam-text border border-white/10">
-                          {work.posts.length}{' '}
-                          {work.posts.length === 1
-                            ? 'usuario opinó'
-                            : 'usuarios opinaron'}
-                        </span>
-                      </div>
-                      <h4 className="text-base font-black text-white truncate">
-                        {work.title}
-                      </h4>
-                      <div className="flex items-center gap-3 text-xs">
-                        <span className={`font-bold ${work.labelColor}`}>
-                          {work.steamLabel}
-                        </span>
-                        <span className="text-steam-muted">
-                          • Consenso: {work.averagePosPercent}% Positivo
-                        </span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-steam-cardLight text-steam-blue">
+                            {work.category}
+                          </span>
+                          {work.releaseYear && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#101822] text-steam-muted border border-white/10">
+                              {work.releaseYear}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#101822] text-steam-text border border-white/10">
+                            {work.posts.length}{' '}
+                            {work.posts.length === 1
+                              ? 'usuario opinó'
+                              : 'usuarios opinaron'}
+                          </span>
+                        </div>
+                        <h4 className="text-base font-black text-white truncate">
+                          {work.title}
+                        </h4>
+                        <div className="flex items-center gap-2.5 text-xs flex-wrap">
+                          <span className={`font-bold ${work.labelColor}`}>
+                            {work.steamLabel}
+                          </span>
+                          {work.posts.length > 0 && (
+                            <span className="text-steam-muted">
+                              • Consenso: {work.averagePosPercent}% Positivo
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -303,15 +358,58 @@ export const CommunityServerModal: React.FC<CommunityServerModalProps> = ({
                   </div>
 
                   {isExpanded && (
-                    <div className="border-t border-white/10 bg-[#101822]/75 p-4 space-y-3">
-                      {work.posts.map((post) => (
-                        <CommunityPostCard
-                          key={post.id}
-                          post={post}
-                          isAuthor={Boolean(user && user.uid === post.authorUid)}
-                          onDelete={() => onDeletePost(post.id)}
-                        />
-                      ))}
+                    <div className="border-t border-white/10 bg-[#101822]/80 p-4 space-y-3">
+                      {/* Ficha del Perfil de la Obra */}
+                      <div className="bg-steam-topbar/80 border border-steam-blue/25 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          {(work.platform || work.genre) && (
+                            <div className="text-[11px] text-steam-blue font-semibold">
+                              {[work.platform, work.genre]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </div>
+                          )}
+                          {work.summary && (
+                            <p className="text-xs text-steam-text/90 leading-relaxed line-clamp-3">
+                              {work.summary}
+                            </p>
+                          )}
+                          {!work.summary && !work.platform && !work.genre && (
+                            <p className="text-xs text-steam-muted">
+                              Perfil oficial de la comunidad para agrupar todas
+                              las calificaciones de "{work.title}".
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onAnalyzeWork(work)}
+                          className="btn-steam-blue px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 shadow cursor-pointer"
+                        >
+                          <PenTool className="w-3.5 h-3.5" />
+                          <span>Calificar esta Obra</span>
+                        </button>
+                      </div>
+
+                      {work.posts.length === 0 ? (
+                        <div className="text-center py-6 px-3 rounded-lg border border-dashed border-white/10 text-xs text-steam-muted">
+                          Perfil creado y listo. Aún no hay reseñas publicadas
+                          aquí — pulsa &quot;Calificar esta Obra&quot; para ser
+                          el primero en sumar puntos.
+                        </div>
+                      ) : (
+                        work.posts.map((post) => (
+                          <CommunityPostCard
+                            key={post.id}
+                            post={post}
+                            isAuthor={Boolean(
+                              user && user.uid === post.authorUid,
+                            )}
+                            onDelete={() => onDeletePost(post.id)}
+                          />
+                        ))
+                      )}
                     </div>
                   )}
                 </div>

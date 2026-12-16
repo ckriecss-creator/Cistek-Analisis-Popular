@@ -43,6 +43,13 @@ export interface ReviewItem {
   steamLabel?: string;
   posPercent?: number;
   negPercent?: number;
+  workProfileId?: string;
+  workKey?: string;
+  coverImage?: string;
+  releaseYear?: string;
+  summary?: string;
+  externalSource?: string;
+  externalId?: string;
 }
 
 export interface WorkspaceState {
@@ -64,6 +71,40 @@ export interface CalculatedMetrics {
 }
 
 export type AuthChoiceMode = 'pending' | 'guest' | 'google';
+
+export interface MediaSearchResult {
+  externalId: string;
+  source: 'steam' | 'tvmaze' | 'imdb' | 'wikipedia' | 'ai_search' | 'community';
+  title: string;
+  category: MediaCategory;
+  platform: string;
+  genre: string;
+  releaseYear: string;
+  coverImage: string;
+  summary: string;
+  workProfileId?: string;
+  workKey?: string;
+  existingAverageScore10?: number | null;
+  existingReviewsCount?: number;
+}
+
+export interface WorkProfile {
+  id: string;
+  workKey: string;
+  title: string;
+  category: MediaCategory;
+  platform: string;
+  genre: string;
+  releaseYear: string;
+  coverImage: string;
+  summary: string;
+  source: string;
+  externalId: string;
+  isPublic: boolean;
+  createdByUid: string;
+  createdByName: string;
+  clientUpdatedAt: string;
+}
 
 export interface CommunityPost {
   id: string;
@@ -91,8 +132,15 @@ export interface CommunityPost {
 
 export interface CommunityWorkAggregate {
   workKey: string;
+  workProfileId: string;
   title: string;
   category: MediaCategory;
+  platform: string;
+  genre: string;
+  releaseYear: string;
+  coverImage: string;
+  summary: string;
+  source: string;
   posts: CommunityPost[];
   ratedCount: number;
   sumScores: number;

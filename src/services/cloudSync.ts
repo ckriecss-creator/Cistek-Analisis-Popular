@@ -15,9 +15,16 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {db, handleFirestoreError, OperationType} from '../firebase';
-import type {CommunityPost, ReviewItem, WorkspaceState} from '../types/review';
+import type {
+  CommunityPost,
+  MediaCategory,
+  ReviewItem,
+  WorkProfile,
+  WorkspaceState,
+} from '../types/review';
 import {
   buildWorkKey,
+  buildWorkProfileId,
   calculateMetricsForTab,
   normalizeReviewItem,
 } from '../utils/reviewEngine';
@@ -322,8 +329,169 @@ export function subscribeToUserReviews(
 }
 
 // ==========================================
-// SERVIDOR COMUNITARIO PÚBLICO (SIN PII)
+// PERFILES CANÓNICOS DE OBRAS + SERVIDOR COMUNITARIO
 // ==========================================
+export async function ensureWorkProfileInCloud(
+  user: User,
+  input: {
+    title: string;
+    category: MediaCategory;
+    platform?: string;
+    genre?: string;
+    releaseYear?: string;
+    coverImage?: string;
+    summary?: string;
+    source?: string;
+    externalId?: string;
+    workKey?: string;
+  },
+): Promise<{profile: WorkProfile; created: boolean}> {
+  const cleanTitle = clampString((input.title || '').trim(), 250);
+  if (!cleanTitle) {
+    throw new Error('Title is required to create a work profile');
+  }
+  const workKey = clampString(
+    input.workKey || buildWorkKey(cleanTitle, input.category),
+    280,
+  );
+  const profileId = sanitizeId(
+    buildWorkProfileId(cleanTitle, input.category),
+    'wp',
+  );
+  const path = `workProfiles/${profileId}`;
+  const ref = doc(db, 'workProfiles', profileId);
+
+  const nowIso = new Date().toISOString().slice(0, 50);
+  const payload: WorkProfile = {
+    id: profileId,
+    workKey,
+    title: cleanTitle,
+    category: input.category,
+    platform: clampString(input.platform || '', 150),
+    genre: clampString(input.genre || '', 150),
+    releaseYear: clampString(input.releaseYear || '', 20),
+    coverImage: clampString(input.coverImage || '', 800),
+    summary: clampString(input.summary || '', 1500),
+    source: clampString(input.source || 'community', 60),
+    externalId: clampString(input.externalId || '', 120),
+    isPublic: true,
+    createdByUid: user.uid,
+    createdByName: clampString(user.displayName || 'Analista', 120),
+    clientUpdatedAt: nowIso,
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return {profile: payload, created: true};
+    } else {
+      const existingData = snap.data();
+      const existingProfile: WorkProfile = {
+        id: String(existingData.id || profileId),
+        workKey: String(existingData.workKey || workKey),
+        title: String(existingData.title || cleanTitle),
+        category:
+          existingData.category === 'Película' ||
+          existingData.category === 'Serie'
+            ? existingData.category
+            : 'Videojuego',
+        platform: String(existingData.platform || ''),
+        genre: String(existingData.genre || ''),
+        releaseYear: String(existingData.releaseYear || ''),
+        coverImage: String(existingData.coverImage || ''),
+        summary: String(existingData.summary || ''),
+        source: String(existingData.source || 'community'),
+        externalId: String(existingData.externalId || ''),
+        isPublic: true,
+        createdByUid: String(existingData.createdByUid || ''),
+        createdByName: String(existingData.createdByName || 'Analista'),
+        clientUpdatedAt: String(existingData.clientUpdatedAt || nowIso),
+      };
+
+      // Si el mismo creador agrega metadatos faltantes (carátula/sinopsis), enriquecer sin romper
+      if (
+        existingProfile.createdByUid === user.uid &&
+        ((!existingProfile.coverImage && payload.coverImage) ||
+          (!existingProfile.summary && payload.summary) ||
+          (!existingProfile.genre && payload.genre))
+      ) {
+        await updateDoc(ref, {
+          platform: existingProfile.platform || payload.platform,
+          genre: existingProfile.genre || payload.genre,
+          releaseYear: existingProfile.releaseYear || payload.releaseYear,
+          coverImage: existingProfile.coverImage || payload.coverImage,
+          summary: existingProfile.summary || payload.summary,
+          source: existingProfile.source || payload.source,
+          externalId: existingProfile.externalId || payload.externalId,
+          clientUpdatedAt: nowIso,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {profile: existingProfile, created: false};
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeToWorkProfiles(
+  onData: (profiles: WorkProfile[]) => void,
+  onError: (err: unknown) => void,
+): Unsubscribe {
+  const path = 'workProfiles';
+  const q = query(
+    collection(db, 'workProfiles'),
+    where('isPublic', '==', true),
+    limit(200),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: WorkProfile[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            workKey: String(data.workKey || ''),
+            title: String(data.title || 'Sin título'),
+            category:
+              data.category === 'Película' || data.category === 'Serie'
+                ? data.category
+                : 'Videojuego',
+            platform: String(data.platform || ''),
+            genre: String(data.genre || ''),
+            releaseYear: String(data.releaseYear || ''),
+            coverImage: String(data.coverImage || ''),
+            summary: String(data.summary || ''),
+            source: String(data.source || 'community'),
+            externalId: String(data.externalId || ''),
+            isPublic: true,
+            createdByUid: String(data.createdByUid || ''),
+            createdByName: String(data.createdByName || 'Analista'),
+            clientUpdatedAt: String(data.clientUpdatedAt || ''),
+          };
+        })
+        .sort((a, b) =>
+          (b.clientUpdatedAt || '').localeCompare(a.clientUpdatedAt || ''),
+        );
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped);
+      }
+    },
+  );
+}
+
 export async function publishReviewToCommunity(
   user: User,
   review: ReviewItem,
@@ -333,8 +501,26 @@ export async function publishReviewToCommunity(
   const cleanTitle = (norm.title || '').trim() || `${norm.category} sin título`;
   const reviewId = sanitizeId(norm.id, 'rev');
   const postId = sanitizeId(`${user.uid}_${reviewId}`, 'post');
+  const workKey = clampString(
+    norm.workKey || buildWorkKey(cleanTitle, norm.category),
+    280,
+  );
   const path = `communityReviews/${postId}`;
   const ref = doc(db, 'communityReviews', postId);
+
+  // Garantizar que exista el perfil canónico de la obra para agrupar calificaciones
+  await ensureWorkProfileInCloud(user, {
+    title: cleanTitle,
+    category: norm.category,
+    platform: norm.platform,
+    genre: norm.genre,
+    releaseYear: norm.releaseYear,
+    coverImage: norm.coverImage,
+    summary: norm.summary,
+    source: norm.externalSource || 'community',
+    externalId: norm.externalId || '',
+    workKey,
+  });
 
   const payload = {
     id: postId,
@@ -342,7 +528,7 @@ export async function publishReviewToCommunity(
     authorUid: user.uid,
     authorName: clampString(user.displayName || 'Analista', 120),
     authorPhotoURL: clampString(user.photoURL || '', 500),
-    workKey: buildWorkKey(cleanTitle, norm.category),
+    workKey,
     title: clampString(cleanTitle, 250),
     category: norm.category,
     platform: clampString(norm.platform, 150),
