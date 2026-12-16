@@ -153,16 +153,18 @@ jobs:
           '
           npx cap add android
 
-          # Actualizar versionCode y versionName para permitir actualizaciones directas del APK
+          # Actualizar versionCode y versionName para permitir actualizaciones directas sobre APKs anteriores
           node -e '
             const fs = require("fs");
             const gradlePath = "android/app/build.gradle";
             let gradle = fs.readFileSync(gradlePath, "utf8");
-            gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + process.env.RUN_NUMBER);
+            const nextCode = 100 + (Number(process.env.RUN_NUMBER) || 1);
+            gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + nextCode);
             gradle = gradle.replace(/versionName\s+"[^"]*"/, "versionName \"" + process.env.APP_VERSION + "\"");
             fs.writeFileSync(gradlePath, gradle);
           '
 
+          mkdir -p android/app/src/main/java/com/cisteks/studio/analysis
           # Escribir MainActivity.java con auto-actualización OTA estilo servidor desde GitHub Releases
           cat << 'JAVA_EOF' > android/app/src/main/java/com/cisteks/studio/analysis/MainActivity.java
           package com.cisteks.studio.analysis;
@@ -426,9 +428,11 @@ jobs:
             done
           fi
 
-      - name: Compilar APK completo con Gradle
+      - name: Sincronizar Capacitor y compilar APK completo con Gradle
         run: |
-          cd mobile-apk/android
+          cd mobile-apk
+          npx cap sync android
+          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../../Cisteks-Studio-Analysis.apk
@@ -464,13 +468,18 @@ jobs:
         env:
           APP_VERSION: ${{ needs.build-update-bundle.outputs.version }}
         run: |
-          mkdir -p win-exe/bundled-www
+          mkdir -p win-exe/bundled-www win-exe/build
           powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath 'ota-bundle/Cisteks-Studio-Analysis-Update-Bundle.zip' -DestinationPath 'win-exe/bundled-www' -Force"
+
+          if [ -f "public/pwa-512x512.png" ]; then
+            npx --yes png-to-ico public/pwa-512x512.png > win-exe/build/icon.ico || rm -f win-exe/build/icon.ico
+          fi
 
           node << 'EOF'
           const fs = require("fs");
           const path = require("path");
-          const hasIcon = fs.existsSync(path.join("public", "pwa-512x512.png"));
+          const icoPath = path.join("win-exe", "build", "icon.ico");
+          const hasValidIco = fs.existsSync(icoPath) && fs.statSync(icoPath).size > 1000;
 
           const pkg = {
             name: "cisteks-studio-analysis",
@@ -485,7 +494,8 @@ jobs:
               files: ["main.js", "package.json", "bundled-www/**/*"],
               win: {
                 target: ["portable"],
-                ...(hasIcon ? { icon: "../public/pwa-512x512.png" } : {})
+                sign: null,
+                ...(hasValidIco ? { icon: "build/icon.ico" } : {})
               },
               portable: {
                 artifactName: "Cisteks-Studio-Analysis.exe"
@@ -692,6 +702,8 @@ jobs:
 
       - name: Compilar .EXE Portable
         shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           cd win-exe
           npm install --save-dev electron@33 electron-builder@25
@@ -707,23 +719,40 @@ jobs:
   publish-latest-release:
     name: Publicar Actualización Automática (Release latest)
     needs: [build-update-bundle, build-android-apk, build-windows-exe]
+    if: ${{ always() && needs.build-update-bundle.result == 'success' && (needs.build-android-apk.result == 'success' || needs.build-windows-exe.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Descargar todos los binarios compilados
+      - name: Descargar Paquete OTA
         uses: actions/download-artifact@v4
         with:
-          path: release-assets
+          name: Cisteks-Studio-Analysis-Update-Bundle
+          path: release-assets/ota
+
+      - name: Descargar APK compilado
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Android-APK
+          path: release-assets/apk
+
+      - name: Descargar EXE compilado
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: Cisteks-Studio-Analysis-Windows-EXE
+          path: release-assets/exe
 
       - name: Preparar archivos de Release
         run: |
           mkdir -p out-release
-          cp release-assets/Cisteks-Studio-Analysis-Update-Bundle/Cisteks-Studio-Analysis-Update-Bundle.zip out-release/
-          cp release-assets/Cisteks-Studio-Analysis-Update-Bundle/ota-version.json out-release/
-          cp release-assets/Cisteks-Studio-Analysis-Android-APK/Cisteks-Studio-Analysis.apk out-release/
-          cp release-assets/Cisteks-Studio-Analysis-Windows-EXE/Cisteks-Studio-Analysis.exe out-release/
+          cp release-assets/ota/Cisteks-Studio-Analysis-Update-Bundle.zip out-release/
+          cp release-assets/ota/ota-version.json out-release/
+          [ -f release-assets/apk/Cisteks-Studio-Analysis.apk ] && cp release-assets/apk/Cisteks-Studio-Analysis.apk out-release/ || true
+          [ -f release-assets/exe/Cisteks-Studio-Analysis.exe ] && cp release-assets/exe/Cisteks-Studio-Analysis.exe out-release/ || true
+          ls -lh out-release/
 
       - name: Publicar en GitHub Releases (latest)
         env:

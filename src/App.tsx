@@ -1955,81 +1955,6 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
     }
   };
 
-  const handleDownloadExeBat = () => {
-    const appUrl = resolveShareAppUrl();
-    const batContent = [
-      '@echo off',
-      'title Creador de .EXE - Cisteks Studio Analysis',
-      'echo ======================================================',
-      'echo   CISTEKS STUDIO ANALYSIS - GENERADOR DE .EXE WINDOWS',
-      'echo ======================================================',
-      'echo.',
-      `echo Servidor compartido: ${appUrl}`,
-      'echo.',
-      'where node >nul 2>nul',
-      'if %errorlevel% neq 0 (',
-      '  echo [ERROR] Necesitas instalar Node.js primero: https://nodejs.org',
-      '  pause',
-      '  exit /b 1',
-      ')',
-      'echo Creando aplicacion de escritorio (.exe) con Nativefier...',
-      `npx --yes nativefier "${appUrl}" --name "Cisteks Studio Analysis" --single-instance`,
-      'echo.',
-      'echo Listo! Revisa la carpeta generada para abrir "Cisteks Studio Analysis.exe".',
-      'pause',
-    ].join('\r\n');
-
-    const blob = new Blob([batContent], {type: 'text/plain;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Crear_EXE_Cisteks_Studio.bat';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast('Script Crear_EXE_Cisteks_Studio.bat descargado.', 'success');
-  };
-
-  const handleDownloadApkBat = () => {
-    const appUrl = resolveShareAppUrl();
-    const batContent = [
-      '@echo off',
-      'title Creador de .APK Android - Cisteks Studio Analysis',
-      'echo ======================================================',
-      'echo   CISTEKS STUDIO ANALYSIS - GENERADOR DE .APK ANDROID',
-      'echo ======================================================',
-      'echo.',
-      `echo Servidor compartido: ${appUrl}`,
-      'echo.',
-      'where node >nul 2>nul',
-      'if %errorlevel% neq 0 (',
-      '  echo [ERROR] Necesitas instalar Node.js primero: https://nodejs.org',
-      '  pause',
-      '  exit /b 1',
-      ')',
-      'echo Inicializando proyecto TWA Android (.apk) con Bubblewrap...',
-      'mkdir Cisteks_Android_APK 2>nul',
-      'cd Cisteks_Android_APK',
-      `call npx --yes @bubblewrap/cli init --manifest="${appUrl}/manifest.webmanifest"`,
-      'call npx --yes @bubblewrap/cli build',
-      'echo.',
-      'echo Listo! Si el build termino sin errores encontraras app-release-signed.apk en esta carpeta.',
-      'pause',
-    ].join('\r\n');
-
-    const blob = new Blob([batContent], {type: 'text/plain;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Crear_APK_Cisteks_Studio.bat';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast('Script Crear_APK_Cisteks_Studio.bat descargado.', 'success');
-  };
-
   // Estadísticas calculadas
   const inProgressCount = reviewsDb.filter((r) => !r.isCompleted).length;
   const completedCount = reviewsDb.filter((r) => r.isCompleted).length;
@@ -3841,13 +3766,8 @@ Concluye claramente si la obra vale la pena o deja que desear según el peso rea
       <ExeMobileModal
         isOpen={showExeModal}
         onClose={() => setShowExeModal(false)}
-        onCopyCommand={(cmd) => {
-          copyToClipboard(cmd);
-          showToast('Copiado al portapapeles.', 'success');
-        }}
         onDownloadStandaloneHtml={handleDownloadStandaloneHtml}
-        onDownloadExeScript={handleDownloadExeBat}
-        onDownloadApkScript={handleDownloadApkBat}
+        onNotify={showToast}
       />
 
       <HistoryDrawer

@@ -1,11 +1,10 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import type {User} from 'firebase/auth';
 import {
   AlertTriangle,
   BookmarkCheck,
   CheckCircle2,
   Cloud,
-  Copy,
   Download,
   ExternalLink,
   FilePlus2,
@@ -17,6 +16,7 @@ import {
   HardDriveDownload,
   History,
   Library,
+  Loader2,
   LogOut,
   Monitor,
   MonitorSmartphone,
@@ -40,9 +40,17 @@ import {
 import {
   buildFacebookShareHref,
   buildXShareHref,
-  resolveShareAppUrl,
-  SHARED_APP_URL,
 } from '../utils/socialShare';
+import {
+  buildReleaseUrls,
+  checkLatestGitHubRelease,
+  getEmbeddedBuildInfo,
+  normalizeGitHubRepoSlug,
+  readRuntimeOtaVersion,
+  saveStoredGitHubRepo,
+  type GitHubReleaseCheckResult,
+  type OtaVersionInfo,
+} from '../utils/otaUpdater';
 
 /* ========================================================================= */
 /* MODAL 1: PANTALLA DE BIENVENIDA + INICIO DE SESIÓN GOOGLE / MODO INVITADO */
@@ -803,97 +811,233 @@ export const BackupHubModal: React.FC<BackupHubModalProps> = ({
 };
 
 /* ========================================================================= */
-/* MODAL 6: APP ANDROID (APK) / iOS / WINDOWS (.EXE) Y SERVIDOR COMPARTIDO   */
+/* MODAL 6: APP ANDROID (APK) / WINDOWS (.EXE) / ACTUALIZACIÓN OTA GITHUB    */
 /* ========================================================================= */
 interface ExeMobileModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCopyCommand: (cmd: string) => void;
   onDownloadStandaloneHtml: () => void;
-  onDownloadExeScript: () => void;
-  onDownloadApkScript: () => void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
 export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
   isOpen,
   onClose,
-  onCopyCommand,
   onDownloadStandaloneHtml,
-  onDownloadExeScript,
-  onDownloadApkScript,
+  onNotify,
 }) => {
   const {isInstallable, isInstalled, install} = usePWAInstall();
+  const [buildInfo, setBuildInfo] = useState<OtaVersionInfo>(() =>
+    getEmbeddedBuildInfo(),
+  );
+  const [repoInput, setRepoInput] = useState<string>(
+    () => getEmbeddedBuildInfo().repo,
+  );
+  const [checkingOta, setCheckingOta] = useState(false);
+  const [checkResult, setCheckResult] =
+    useState<GitHubReleaseCheckResult | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    readRuntimeOtaVersion().then((info) => {
+      if (!active) return;
+      setBuildInfo(info);
+      if (info.repo && !repoInput) {
+        setRepoInput(info.repo);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, repoInput]);
 
   if (!isOpen) return null;
 
-  const sharedServerUrl = resolveShareAppUrl() || SHARED_APP_URL;
-  const nativefierCmd = `npx --yes nativefier "${sharedServerUrl}" --name "Cisteks Studio Analysis" --single-instance`;
-  const bubblewrapCmd = `npx --yes @bubblewrap/cli init --manifest="${sharedServerUrl}/manifest.webmanifest" && npx --yes @bubblewrap/cli build`;
-  const pwabuilderUrl = `https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(sharedServerUrl)}`;
+  const cleanRepo = normalizeGitHubRepoSlug(repoInput);
+  const releaseUrls = buildReleaseUrls(cleanRepo);
+
+  const handleCheckOta = async () => {
+    const slug = saveStoredGitHubRepo(repoInput);
+    if (!slug) {
+      onNotify(
+        'Ingresa tu repositorio en formato usuario/repositorio para buscar en GitHub.',
+        'warning',
+      );
+      return;
+    }
+    setRepoInput(slug);
+    setCheckingOta(true);
+    try {
+      const result = await checkLatestGitHubRelease(slug, buildInfo);
+      setCheckResult(result);
+    } finally {
+      setCheckingOta(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-steam-topbar border border-steam-cardLight rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-modal my-auto">
+      <div className="bg-steam-topbar border border-steam-cardLight rounded-xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-modal my-auto">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded bg-steam-blue/20 flex items-center justify-center">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-steam-blue/15 border border-steam-blue/30 flex items-center justify-center shrink-0">
               <MonitorSmartphone className="w-4 h-4 text-steam-blue" />
             </div>
-            <div>
-              <h3 className="font-bold text-white text-sm uppercase tracking-wider">
-                Cisteks Studio Analysis — APK, .EXE y Servidor Compartido
+            <div className="min-w-0">
+              <h3 className="font-bold text-white text-sm uppercase tracking-wider truncate">
+                App Android (.APK), Windows (.EXE) y OTA
               </h3>
               <p className="text-[11px] text-steam-muted">
-                Mismo historial y comunidad en Android, iOS y PC con soporte
-                offline automático.
+                App embebida offline · Sincronización en nube · Auto-actualización
+                desde GitHub
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-steam-muted hover:text-white p-1 rounded cursor-pointer"
+            aria-label="Cerrar"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-steam-muted hover:text-white rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Servidor Compartido en la Nube */}
-        <div className="bg-[#101822] border border-steam-pos/30 rounded-lg p-3 space-y-1.5 text-xs">
-          <div className="font-bold text-steam-pos flex items-center gap-1.5">
-            <Cloud className="w-4 h-4" /> Servidor Compartido Multidispositivo
+        {/* Estado de compilación activa */}
+        <div className="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-steam-pos flex items-center gap-1.5">
+              <Cloud className="w-4 h-4" /> Compilación Activa y Servidor OTA
+            </span>
+            <span className="text-[11px] text-steam-muted tabular-nums">
+              {buildInfo.buildId
+                ? `v${buildInfo.version} · Build ${buildInfo.buildId.slice(0, 7)}`
+                : `Modo ${buildInfo.version}`}
+            </span>
           </div>
           <p className="text-[11px] text-steam-muted leading-relaxed">
-            Tanto la app Android (APK / PWA) como el programa de Windows (.EXE)
-            se conectan al mismo servidor en la nube: donde inicies sesión con
-            Google tendrás todo tu historial, pestañas y modo offline con
-            auto-subida al reconectar.
+            El APK y el .EXE incluyen toda la app embebida dentro del archivo
+            para abrir al instante sin depender de servidores externos. Al
+            detectar cambios en GitHub (<strong className="text-white">Releases → latest</strong>),
+            descargan automáticamente el paquete{' '}
+            <strong className="text-steam-blue">Update-Bundle.zip</strong>.
           </p>
-          <div className="flex items-center gap-2">
+        </div>
+
+        {/* Repositorio GitHub y comprobador OTA */}
+        <div className="bg-[#101822] border border-steam-blue/30 rounded-lg p-3.5 space-y-3 text-xs">
+          <div className="font-bold text-white flex items-center justify-between gap-2">
+            <span>Descargas Oficiales y Actualización desde GitHub</span>
+            {cleanRepo && (
+              <a
+                href={releaseUrls.releasePageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] text-steam-blue hover:underline flex items-center gap-1 font-semibold"
+              >
+                <span>Ver Releases</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
-              readOnly
-              value={sharedServerUrl}
-              className="flex-1 bg-steam-topbar border border-white/10 rounded px-2.5 py-1 text-[11px] text-steam-blue focus:outline-none select-all"
+              value={repoInput}
+              onChange={(e) => setRepoInput(e.target.value)}
+              placeholder="usuario/nombre-del-repositorio"
+              className="flex-1 min-h-[44px] bg-steam-topbar border border-white/15 focus:border-steam-blue rounded-lg px-3 py-2 text-xs text-white placeholder-steam-muted/60 focus:outline-none"
             />
             <button
               type="button"
-              onClick={() => onCopyCommand(sharedServerUrl)}
-              className="px-2.5 py-1 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar text-[11px] font-bold transition cursor-pointer shrink-0"
+              disabled={checkingOta}
+              onClick={handleCheckOta}
+              className="min-h-[44px] btn-steam-blue px-4 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
             >
-              Copiar URL
+              {checkingOta ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              <span>
+                {checkingOta ? 'Buscando...' : 'Comprobar actualización'}
+              </span>
             </button>
           </div>
+
+          {checkResult && (
+            <div
+              className={`rounded-lg px-3 py-2 text-[11px] border ${
+                checkResult.status === 'update-available'
+                  ? 'bg-steam-warn/15 border-steam-warn/40 text-steam-warn'
+                  : checkResult.status === 'up-to-date'
+                    ? 'bg-steam-posBg/25 border-steam-pos/35 text-steam-pos'
+                    : 'bg-steam-topbar border-white/10 text-steam-muted'
+              }`}
+            >
+              {checkResult.message}
+            </div>
+          )}
+
+          {cleanRepo ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <a
+                href={checkResult?.apkDownloadUrl || releaseUrls.apkDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] btn-steam-green px-3 py-2 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1.5 shadow text-center"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span>APK Completo</span>
+              </a>
+              <a
+                href={checkResult?.exeDownloadUrl || releaseUrls.exeDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] btn-steam-blue px-3 py-2 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1.5 shadow text-center"
+              >
+                <Monitor className="w-3.5 h-3.5 shrink-0" />
+                <span>Windows .EXE</span>
+              </a>
+              <a
+                href={
+                  checkResult?.otaBundleDownloadUrl ||
+                  releaseUrls.otaBundleDownloadUrl
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-3 py-2 rounded-lg bg-steam-card hover:bg-steam-cardLight text-steam-blue border border-steam-blue/35 font-bold text-[11px] flex items-center justify-center gap-1.5 transition text-center"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Solo Update (.zip)</span>
+              </a>
+            </div>
+          ) : (
+            <p className="text-[11px] text-steam-muted leading-relaxed">
+              Escribe tu repositorio (ej.{' '}
+              <span className="text-white font-semibold">
+                tu-usuario/cisteks-studio
+              </span>
+              ) o entra en GitHub a{' '}
+              <strong className="text-white">Actions</strong> o{' '}
+              <strong className="text-white">Releases → latest</strong> para
+              descargar el APK completo, el .EXE y el paquete{' '}
+              <span className="text-steam-blue">Update-Bundle.zip</span>.
+            </p>
+          )}
         </div>
 
-        {/* Android APK & iOS */}
-        <div className="bg-[#101822] border border-steam-blue/25 rounded-lg p-3.5 space-y-2.5 text-xs">
-          <div className="font-bold text-steam-blue flex items-center gap-1.5">
-            <Smartphone className="w-4 h-4" /> Android (.APK / App Instalable) e iOS
+        {/* Instalación directa en navegador + HTML Portátil */}
+        <div className="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-2.5 text-xs">
+          <div className="font-bold text-white flex items-center gap-1.5">
+            <Download className="w-4 h-4 text-steam-pos" /> Instalación Rápida
+            sin GitHub (PWA y Portátil)
           </div>
 
           {isInstalled ? (
-            <div className="flex items-center gap-2 text-steam-pos font-semibold bg-steam-posBg/25 border border-steam-pos/30 rounded px-3 py-2">
+            <div className="flex items-center gap-2 text-steam-pos font-semibold bg-steam-posBg/25 border border-steam-pos/30 rounded-lg px-3 py-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>¡Ya estás ejecutando la App instalada!</span>
             </div>
@@ -902,7 +1046,7 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
               <button
                 type="button"
                 onClick={install}
-                className="btn-steam-green w-full py-2.5 px-3 rounded font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer"
+                className="min-h-[44px] btn-steam-green w-full px-3 py-2 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 <span>Instalar App Directa en este dispositivo</span>
@@ -910,127 +1054,21 @@ export const ExeMobileModal: React.FC<ExeMobileModalProps> = ({
             )
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <a
-              href={pwabuilderUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-steam-blue py-2.5 px-3 rounded font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Generar .APK Online (PWABuilder)</span>
-            </a>
-            <button
-              type="button"
-              onClick={onDownloadApkScript}
-              className="py-2.5 px-3 rounded bg-steam-card hover:bg-steam-cardLight text-steam-blue font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 border border-steam-blue/40 transition cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Descargar Creador .APK (.bat)</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <pre className="flex-1 bg-steam-topbar border border-steam-cardLight rounded p-2 text-[10px] text-steam-blue overflow-x-auto select-all">
-              {bubblewrapCmd}
-            </pre>
-            <button
-              type="button"
-              onClick={() => onCopyCommand(bubblewrapCmd)}
-              title="Copiar comando APK"
-              className="p-2 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar transition shrink-0 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="text-[11px] text-steam-muted leading-relaxed">
-            <strong className="text-white">Android Chrome:</strong> Menú (⋮) →{' '}
-            <span className="text-white font-semibold">Instalar aplicación</span>{' '}
-            (crea WebAPK nativo). <strong className="text-white">iOS Safari:</strong>{' '}
-            Compartir (↑) →{' '}
-            <span className="text-steam-pos font-semibold">Agregar a inicio</span>.
-          </div>
-        </div>
-
-        {/* Windows .EXE y Escritorio */}
-        <div className="bg-[#101822] border border-white/10 rounded-lg p-3.5 space-y-2.5 text-xs">
-          <div className="font-bold text-steam-pos flex items-center gap-1.5">
-            <Monitor className="w-4 h-4" /> Windows (.EXE / App de Escritorio)
-          </div>
-          <p className="text-[11px] text-steam-muted leading-relaxed">
-            Genera un archivo <strong className="text-white">.EXE</strong> real
-            en tu PC Windows conectado al servidor compartido (o usa{' '}
-            <span className="text-white font-semibold">PWABuilder</span> arriba
-            para paquete Windows MSIX/EXE directo sin consola).
-          </p>
-          <div className="flex items-center gap-2">
-            <pre className="flex-1 bg-steam-topbar border border-steam-cardLight rounded p-2 text-[10px] text-steam-blue overflow-x-auto select-all">
-              {nativefierCmd}
-            </pre>
-            <button
-              type="button"
-              onClick={() => onCopyCommand(nativefierCmd)}
-              title="Copiar comando .EXE"
-              className="p-2 rounded bg-steam-cardLight hover:bg-steam-blue text-white hover:text-steam-topbar transition shrink-0 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onDownloadExeScript}
-              className="btn-steam-green py-2.5 px-3 rounded font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Descargar Creador .EXE (.bat)</span>
-            </button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-steam-muted leading-relaxed">
+              <strong className="text-white">Android Chrome:</strong> Menú (⋮) →{' '}
+              Instalar aplicación · <strong className="text-white">iOS:</strong>{' '}
+              Compartir → Agregar a inicio.
+            </span>
             <button
               type="button"
               onClick={onDownloadStandaloneHtml}
-              className="py-2.5 px-3 rounded bg-steam-card hover:bg-steam-cardLight text-white font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 border border-white/15 transition cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-steam-card hover:bg-steam-cardLight text-white font-bold text-[11px] flex items-center justify-center gap-1.5 border border-white/15 transition cursor-pointer shrink-0"
             >
               <Download className="w-3.5 h-3.5 text-steam-pos" />
-              <span>HTML Portátil Offline</span>
+              <span>HTML Offline</span>
             </button>
           </div>
-        </div>
-
-        {/* Compilación y actualización automática desde GitHub */}
-        <div className="bg-[#101822] border border-steam-pos/30 rounded-lg p-3 space-y-1.5 text-[11px] text-steam-muted leading-relaxed">
-          <div className="font-bold text-white flex items-center justify-between gap-2">
-            <span>Auto-Actualización y Descargas en GitHub (APK, .EXE y OTA)</span>
-            {import.meta.env.VITE_APP_VERSION && (
-              <span className="px-1.5 py-0.5 rounded bg-steam-posBg/40 text-steam-pos border border-steam-pos/30 text-[10px] font-extrabold">
-                v{import.meta.env.VITE_APP_VERSION}
-              </span>
-            )}
-          </div>
-          <p>
-            Cada cambio que subas a GitHub dispara{' '}
-            <span className="text-steam-blue font-semibold">
-              .github/workflows/build-apk-exe.yml
-            </span>{' '}
-            y publica automáticamente en{' '}
-            <strong className="text-white">Releases → latest</strong>:
-          </p>
-          <ul className="list-disc pl-4 space-y-0.5 text-[10px]">
-            <li>
-              <strong className="text-white">Cisteks-Studio-Analysis.apk</strong>{' '}
-              (APK completo offline + auto-actualizable sin depender de preview)
-            </li>
-            <li>
-              <strong className="text-white">Cisteks-Studio-Analysis.exe</strong>{' '}
-              (EXE portátil offline + auto-actualizable)
-            </li>
-            <li>
-              <strong className="text-steam-blue">
-                Cisteks-Studio-Analysis-Update-Bundle.zip
-              </strong>{' '}
-              (archivo solo de actualización automática que descargan APK y EXE)
-            </li>
-          </ul>
         </div>
       </div>
     </div>
